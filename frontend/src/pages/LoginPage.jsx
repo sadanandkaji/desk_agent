@@ -6,6 +6,7 @@ import authService from '../services/authService';
 import toast from 'react-hot-toast';
 import { FiMail, FiLock, FiEye, FiEyeOff, FiArrowRight, FiCheck, FiShield, FiSun, FiMoon } from 'react-icons/fi';
 import { useTheme } from '../context/ThemeContext';
+import DeskLogo from '../components/DeskLogo';
 
 export default function LoginPage() {
   const { isDark, toggleTheme } = useTheme();
@@ -98,24 +99,14 @@ export default function LoginPage() {
       <div className="w-full max-w-md z-10 animate-slideInUp">
         {/* Header Section */}
         <div className="text-center mb-8 sm:mb-9">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-3xl mb-4 bg-gradient-to-br from-sky-400 via-blue-600 to-purple-600 glass-droplet-btn">
-            <svg className="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-            </svg>
+          <div className="flex justify-center mb-3.5">
+            <DeskLogo size={56} showText={false} />
           </div>
-          <h1
-            className="text-3xl sm:text-4xl font-extrabold tracking-tight mb-1.5"
-            style={{
-              background: 'linear-gradient(to right, rgb(56, 189, 248), rgb(99, 102, 241), rgb(236, 72, 153))',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundClip: 'text',
-            }}
-          >
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-1">
             Desk
           </h1>
           <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
-            from KapardinLabs — Collaborative Board, Calls &amp; Live Streaming
+            by KapardinLabs — Collaborative Board, Calls &amp; Live Streaming
           </p>
         </div>
 

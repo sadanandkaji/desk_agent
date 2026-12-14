@@ -37,16 +37,30 @@ export default function IncomingCallModal() {
     if (busy) return;
     setBusy(true);
     try {
-      await callService.acceptCall(incomingCall.callId || incomingCall.id);
+      const cid = incomingCall.callId || incomingCall.id;
+      await callService.acceptCall(cid);
+      dispatch(setIncomingCall(null));
+
+      // If this call was started from a Desk Board, open that EXACT same board with live call connected!
+      if (incomingCall.boardId && !isGroup) {
+        const boardParams = new URLSearchParams({
+          joinCall: cid,
+          peerId: incomingCall.callerId,
+          peerName: callerName,
+          mediaType: answerMediaType,
+        });
+        navigate(`/board/${incomingCall.boardId}?${boardParams.toString()}`);
+        return;
+      }
+
       const params = new URLSearchParams({
-        callId: incomingCall.callId || incomingCall.id,
+        callId: cid,
         role: isGroup ? 'group' : 'callee',
         peerId: incomingCall.callerId,
         peerName: callerName,
         mediaType: answerMediaType,
         ...(isGroup ? { title: groupTitle } : {}),
       });
-      dispatch(setIncomingCall(null));
       navigate(`/call/new?${params.toString()}`);
     } catch (error) {
       toast.error(error.message || 'Could not accept call');
@@ -104,6 +118,11 @@ export default function IncomingCallModal() {
             incomingCall.callerUsername && (
               <p className="text-sm text-gray-400">@{incomingCall.callerUsername}</p>
             )
+          )}
+          {incomingCall.boardId && (
+            <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-semibold">
+              <span>Live Board: {incomingCall.boardTitle || 'Shared Desk Board'}</span>
+            </div>
           )}
         </div>
 

@@ -1,8 +1,8 @@
 import api from './api';
 
 const callService = {
-  initiateCall: async (recipientId, callType = 'one-to-one', mediaType = 'video') => {
-    const res = await api.post('/calls/initiate', { recipientId, callType, mediaType });
+  initiateCall: async (recipientId, callType = 'one-to-one', mediaType = 'video', extra = {}) => {
+    const res = await api.post('/calls/initiate', { recipientId, callType, mediaType, ...extra });
     return res.data;
   },
 

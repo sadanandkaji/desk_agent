@@ -39,15 +39,18 @@ export default function Layout() {
 
   const isActive = (path) =>
     location.pathname === path || location.pathname.startsWith(`${path}/`);
+  const isBoardRoute = isActive('/board');
 
   return (
     <div className="relative flex h-[100dvh] w-screen overflow-hidden">
-      {/* Ambient Liquid Droplet Backdrop */}
-      <div className="droplet-backdrop" aria-hidden="true">
-        <div className="droplet-orb droplet-orb-1" />
-        <div className="droplet-orb droplet-orb-2" />
-        <div className="droplet-orb droplet-orb-3" />
-      </div>
+      {/* Ambient Liquid Droplet Backdrop (disabled on full-bleed /board for 120Hz zero-GPU-overhead drawing) */}
+      {!isBoardRoute && (
+        <div className="droplet-backdrop" aria-hidden="true">
+          <div className="droplet-orb droplet-orb-1" />
+          <div className="droplet-orb droplet-orb-2" />
+          <div className="droplet-orb droplet-orb-3" />
+        </div>
+      )}
 
       {/* Floating Glass Sidebar */}
       <div className="relative z-30 flex">
@@ -56,14 +59,24 @@ export default function Layout() {
 
       {/* Main Content Shell */}
       <div className="relative z-10 flex-1 flex flex-col overflow-hidden min-w-0">
-        <div className="px-2 sm:px-4 pt-2 sm:pt-3">
+        <div className="px-2 sm:px-3 pt-2 sm:pt-3">
           <Header onMenuClick={handleMenuClick} />
         </div>
 
-        <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+        <main
+          className={
+            isBoardRoute
+              ? 'flex-1 overflow-hidden p-2 sm:p-3 pb-20 lg:pb-3 flex flex-col min-h-0'
+              : 'flex-1 overflow-y-auto overflow-x-hidden overscroll-contain'
+          }
+        >
           <div
             key={location.pathname}
-            className="max-w-7xl mx-auto px-2.5 sm:px-5 py-4 sm:py-5 pb-24 lg:pb-8 animate-fadeIn"
+            className={
+              isBoardRoute
+                ? 'w-full h-full flex flex-col min-h-0'
+                : 'max-w-7xl mx-auto px-2.5 sm:px-5 py-4 sm:py-5 pb-24 lg:pb-8 animate-fadeIn'
+            }
           >
             <Outlet />
           </div>

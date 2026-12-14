@@ -8,7 +8,7 @@ import streamService from '../services/streamService';
 import socketService from '../services/socketService';
 import { useTheme } from '../context/ThemeContext';
 
-export default function Header({ onMenuClick }) {
+function Header({ onMenuClick }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState({ users: [], streams: [] });
@@ -25,15 +25,11 @@ export default function Header({ onMenuClick }) {
     const onConnect = () => setSocketOnline(true);
     const onDisconnect = () => setSocketOnline(false);
 
-    const checkInterval = setInterval(() => {
-      setSocketOnline(Boolean(socketService.getSocket()?.connected));
-    }, 2500);
-
+    setSocketOnline(Boolean(socketService.getSocket()?.connected));
     socketService.on('connect', onConnect);
     socketService.on('disconnect', onDisconnect);
 
     return () => {
-      clearInterval(checkInterval);
       socketService.off('connect', onConnect);
       socketService.off('disconnect', onDisconnect);
     };
@@ -228,3 +224,5 @@ export default function Header({ onMenuClick }) {
     </header>
   );
 }
+
+export default React.memo(Header);

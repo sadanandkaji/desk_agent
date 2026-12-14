@@ -6,6 +6,7 @@ import authService from '../services/authService';
 import toast from 'react-hot-toast';
 import { FiMail, FiLock, FiUser, FiEye, FiEyeOff, FiArrowRight, FiCheck, FiSun, FiMoon } from 'react-icons/fi';
 import { useTheme } from '../context/ThemeContext';
+import DeskLogo from '../components/DeskLogo';
 
 export default function RegisterPage() {
   const { isDark, toggleTheme } = useTheme();
@@ -103,11 +104,11 @@ export default function RegisterPage() {
 
       <div className="w-full max-w-3xl z-10 animate-slideInUp">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 mb-4 shadow-lg">
-            <FiUser className="text-white" size={28} />
+          <div className="flex justify-center mb-3.5">
+            <DeskLogo size={56} showText={false} />
           </div>
-          <h1 className="text-4xl font-bold text-white mb-2">Desk</h1>
-          <p className="text-gray-400">from KapardinLabs — Join our workspace for teaching, calls &amp; live streaming</p>
+          <h1 className="text-4xl font-bold text-slate-900 dark:text-white mb-1.5">Desk</h1>
+          <p className="text-slate-600 dark:text-gray-400">by KapardinLabs — Join our workspace for teaching, calls &amp; live streaming</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">

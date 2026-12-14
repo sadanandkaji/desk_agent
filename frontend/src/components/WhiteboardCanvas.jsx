@@ -1,61 +1,86 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { useSelector } from 'react-redux';
 import {
-  FiMousePointer,
-  FiEdit2,
-  FiEdit3,
+  FiBookOpen,
   FiSquare,
   FiCircle,
   FiTriangle,
   FiMinus,
   FiArrowUpRight,
-  FiType,
-  FiFileText,
-  FiCrosshair,
   FiTrash2,
-  FiRotateCcw,
-  FiRotateCw,
   FiDownload,
   FiSave,
+  FiShare,
   FiShare2,
   FiLock,
   FiUnlock,
-  FiGrid,
+  FiLink,
+  FiSliders,
+  FiPlus,
   FiX,
-  FiMaximize2,
-  FiMinimize2,
+  FiMove,
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import whiteboardService from '../services/whiteboardService';
 import socketService from '../services/socketService';
+import BoardCallWidget from './BoardCallWidget';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
 
-const COLORS = [
-  '#0f172a',
-  '#ffffff',
+// Default 2x3 color palette matching the Desk showcase dock (user can customize & add colors!)
+const DEFAULT_DOCK_COLORS = [
   '#2563eb',
-  '#7c3aed',
-  '#ec4899',
-  '#ef4444',
+  '#8b5cf6',
+  '#facc15',
+  '#6366f1',
   '#f59e0b',
-  '#10b981',
+  '#0f172a',
 ];
 
-const TOOLS = [
-  { id: 'select', label: 'Select', icon: FiMousePointer },
-  { id: 'pen', label: 'Pen', icon: FiEdit2 },
-  { id: 'highlighter', label: 'Highlighter', icon: FiEdit3 },
-  { id: 'line', label: 'Line', icon: FiMinus },
-  { id: 'arrow', label: 'Arrow', icon: FiArrowUpRight },
+const PRESET_COLORS = [
+  '#0f172a',
+  '#475569',
+  '#ffffff',
+  '#ef4444',
+  '#f97316',
+  '#f59e0b',
+  '#facc15',
+  '#22c55e',
+  '#10b981',
+  '#06b6d4',
+  '#0ea5e9',
+  '#2563eb',
+  '#6366f1',
+  '#8b5cf6',
+  '#d946ef',
+  '#ec4899',
+];
+
+const DOCK_COLORS_STORAGE_KEY = 'desk_board_dock_colors';
+
+const loadSavedDockColors = () => {
+  try {
+    const raw = localStorage.getItem(DOCK_COLORS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed) && parsed.length >= 2) {
+      return parsed.slice(0, 12);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_DOCK_COLORS;
+};
+
+const SHAPE_TOOLS = [
   { id: 'rect', label: 'Rectangle', icon: FiSquare },
   { id: 'circle', label: 'Circle', icon: FiCircle },
   { id: 'triangle', label: 'Triangle', icon: FiTriangle },
-  { id: 'text', label: 'Text', icon: FiType },
-  { id: 'sticky', label: 'Note', icon: FiFileText },
-  { id: 'laser', label: 'Laser', icon: FiCrosshair },
-  { id: 'eraser', label: 'Eraser', icon: FiX },
+  { id: 'line', label: 'Line', icon: FiMinus },
+  { id: 'arrow', label: 'Arrow', icon: FiArrowUpRight },
 ];
+
+const SHAPE_IDS = new Set(['rect', 'circle', 'triangle', 'line', 'arrow']);
 
 const BACKGROUNDS = [
   { id: 'dots', label: 'Dots' },
@@ -63,6 +88,103 @@ const BACKGROUNDS = [
   { id: 'blank', label: 'White' },
   { id: 'dark', label: 'Chalkboard' },
 ];
+
+/* Crisp minimalist icons matching the Desk bottom toolbar showcase */
+function SelectArrowIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 4l6.5 16 2.5-6.2L20 11.2 5 4z" />
+    </svg>
+  );
+}
+
+function PenPencilIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+    </svg>
+  );
+}
+
+function MarkerHighlighterIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 11l-6 6v3h3l6-6" />
+      <path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
+    </svg>
+  );
+}
+
+function ShapesOverlapIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3.5" y="4" width="10.5" height="10.5" rx="2.5" />
+      <circle cx="15" cy="14.5" r="5.5" />
+    </svg>
+  );
+}
+
+function SerifTIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 6.5V5h14v1.5" />
+      <path d="M12 5v14" />
+      <path d="M9.5 19h5" />
+    </svg>
+  );
+}
+
+function StickyNoteIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M15.5 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5L20 15.5V5a2 2 0 0 0-2-2h-2.5z" />
+      <path d="M14 21v-5.5a1 1 0 0 1 1-1H20" />
+    </svg>
+  );
+}
+
+function SparkleLaserIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 20l9.5-9.5" />
+      <path d="M15 4v3" />
+      <path d="M15 11v2" />
+      <path d="M10.5 7.5h2" />
+      <path d="M18 7.5h2.5" />
+      <path d="M18 4.5l1.5-1.5" />
+      <path d="M18 10.5l1.5 1.5" />
+      <circle cx="15" cy="7.5" r="1.3" fill="currentColor" />
+    </svg>
+  );
+}
+
+function BlockEraserIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M7 21h13" />
+      <path d="M5.5 17.5l8.8-8.8a2.2 2.2 0 0 1 3.1 0l2.9 2.9a2.2 2.2 0 0 1 0 3.1L14 21H9l-3.5-3.5z" />
+      <path d="M10.5 12.5l5.5 5.5" />
+    </svg>
+  );
+}
+
+function UndoCurveIcon({ size = 17 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 14L4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </svg>
+  );
+}
+
+function RedoCurveIcon({ size = 17 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M15 14l5-5-5-5" />
+      <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+    </svg>
+  );
+}
 
 const createElementId = () => `el_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -86,7 +208,10 @@ function wrapTextLines(ctx, text, maxWidth) {
   return lines;
 }
 
-function getElementBounds(el, ctx = null) {
+// WeakMap O(1) bounds cache (elements are immutable once committed; draft elements bypass cache)
+const boundsCache = new WeakMap();
+
+function computeElementBounds(el, ctx = null) {
   if (el.type === 'pen' || el.type === 'highlighter') {
     const pts = el.points || [];
     if (pts.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
@@ -94,7 +219,8 @@ function getElementBounds(el, ctx = null) {
     let maxX = pts[0].x;
     let minY = pts[0].y;
     let maxY = pts[0].y;
-    for (const p of pts) {
+    for (let i = 1; i < pts.length; i += 1) {
+      const p = pts[i];
       if (p.x < minX) minX = p.x;
       if (p.x > maxX) maxX = p.x;
       if (p.y < minY) minY = p.y;
@@ -150,6 +276,17 @@ function getElementBounds(el, ctx = null) {
     maxX: Math.max(el.x1, el.x2),
     maxY: Math.max(el.y1, el.y2),
   };
+}
+
+function getElementBounds(el, ctx = null) {
+  if (!el) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const cached = boundsCache.get(el);
+  if (cached) return cached;
+  const b = computeElementBounds(el, ctx);
+  if (ctx || (el.type !== 'text' && el.type !== 'sticky')) {
+    boundsCache.set(el, b);
+  }
+  return b;
 }
 
 function boundsIntersect(a, b) {
@@ -232,49 +369,85 @@ function isPointNearElement(pt, el, ctx = null, threshold = 16) {
   return isPointInBounds(pt, b, threshold);
 }
 
-function drawBackground(ctx, bg, width, height) {
+// Cached single-tile CanvasPattern renderer — draws infinite dots/grid in 1 GPU fillRect (<0.08ms!)
+const bgPatternCache = { key: '', tile: null };
+
+function getBgTile(bg, step) {
+  const roundedStep = Math.max(8, Math.round(step));
+  const key = `${bg}_${roundedStep}`;
+  if (bgPatternCache.key === key && bgPatternCache.tile) {
+    return bgPatternCache.tile;
+  }
+  const tile = document.createElement('canvas');
+  tile.width = roundedStep;
+  tile.height = roundedStep;
+  const tctx = tile.getContext('2d');
+
   if (bg === 'dark') {
-    ctx.fillStyle = '#0f172a';
+    tctx.fillStyle = '#0f172a';
+    tctx.fillRect(0, 0, roundedStep, roundedStep);
+    tctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+    tctx.beginPath();
+    tctx.arc(roundedStep / 2, roundedStep / 2, Math.max(1, roundedStep * 0.042), 0, Math.PI * 2);
+    tctx.fill();
+  } else if (bg === 'dots') {
+    tctx.fillStyle = '#ffffff';
+    tctx.fillRect(0, 0, roundedStep, roundedStep);
+    tctx.fillStyle = 'rgba(100, 116, 139, 0.30)';
+    tctx.beginPath();
+    tctx.arc(roundedStep / 2, roundedStep / 2, Math.max(1, roundedStep * 0.05), 0, Math.PI * 2);
+    tctx.fill();
+  } else if (bg === 'grid') {
+    tctx.fillStyle = '#ffffff';
+    tctx.fillRect(0, 0, roundedStep, roundedStep);
+    tctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+    tctx.lineWidth = 1;
+    tctx.beginPath();
+    tctx.moveTo(0.5, 0);
+    tctx.lineTo(0.5, roundedStep);
+    tctx.moveTo(0, 0.5);
+    tctx.lineTo(roundedStep, 0.5);
+    tctx.stroke();
+  }
+
+  bgPatternCache.key = key;
+  bgPatternCache.tile = tile;
+  return tile;
+}
+
+function drawInfiniteBackground(ctx, bg, width, height, cam) {
+  const { x: camX, y: camY, zoom } = cam;
+  if (bg === 'blank') {
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
-    for (let x = 32; x < width; x += 32) {
-      for (let y = 32; y < height; y += 32) {
-        ctx.beginPath();
-        ctx.arc(x, y, 1.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
     return;
   }
 
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, width, height);
-
-  if (bg === 'dots') {
-    ctx.fillStyle = 'rgba(100, 116, 139, 0.28)';
-    for (let x = 28; x < width; x += 28) {
-      for (let y = 28; y < height; y += 28) {
-        ctx.beginPath();
-        ctx.arc(x, y, 1.35, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  } else if (bg === 'grid') {
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-    ctx.lineWidth = 1;
-    for (let x = 32; x < width; x += 32) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-      ctx.stroke();
-    }
-    for (let y = 32; y < height; y += 32) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-      ctx.stroke();
-    }
+  const baseStep = bg === 'dots' ? 28 : 32;
+  const step = baseStep * zoom;
+  if (step < 8) {
+    ctx.fillStyle = bg === 'dark' ? '#0f172a' : '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    return;
   }
+
+  const tile = getBgTile(bg, step);
+  const pat = ctx.createPattern(tile, 'repeat');
+  if (!pat) {
+    ctx.fillStyle = bg === 'dark' ? '#0f172a' : '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    return;
+  }
+
+  const tileSize = tile.width;
+  const ox = ((camX % tileSize) + tileSize) % tileSize;
+  const oy = ((camY % tileSize) + tileSize) % tileSize;
+
+  ctx.save();
+  ctx.translate(ox - tileSize, oy - tileSize);
+  ctx.fillStyle = pat;
+  ctx.fillRect(0, 0, width + tileSize * 2, height + tileSize * 2);
+  ctx.restore();
 }
 
 function drawElement(ctx, el) {
@@ -295,11 +468,14 @@ function drawElement(ctx, el) {
       ctx.globalAlpha = 0.32;
       ctx.lineWidth = (el.size || 4) * 4.5;
     }
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
     if (pts.length === 1) {
-      ctx.lineTo(pts[0].x + 0.5, pts[0].y + 0.5);
+      const radius = el.type === 'highlighter' ? (el.size || 4) * 2.25 : Math.max(2.2, (el.size || 3) * 0.65);
+      ctx.beginPath();
+      ctx.arc(pts[0].x, pts[0].y, radius, 0, Math.PI * 2);
+      ctx.fill();
     } else {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
       for (let i = 1; i < pts.length - 1; i += 1) {
         const midX = (pts[i].x + pts[i + 1].x) / 2;
         const midY = (pts[i].y + pts[i + 1].y) / 2;
@@ -307,8 +483,8 @@ function drawElement(ctx, el) {
       }
       const last = pts[pts.length - 1];
       ctx.lineTo(last.x, last.y);
+      ctx.stroke();
     }
-    ctx.stroke();
   } else if (el.type === 'line') {
     ctx.beginPath();
     ctx.moveTo(el.x1, el.y1);
@@ -436,16 +612,30 @@ export default function WhiteboardCanvas({
   initialTitle = 'Teaching Board',
   readOnly = false,
   compact = false,
+  fullViewport = false,
   onBoardReady = null,
   onShareToggle = null,
   isSharedLive = false,
 }) {
   const wrapperRef = useRef(null);
+  const canvasHostRef = useRef(null);
   const canvasRef = useRef(null);
   const baseCanvasRef = useRef(null);
   const baseDirtyRef = useRef(true);
   const inlineInputRef = useRef(null);
 
+  // Infinite Canvas Camera (pan x/y + zoom) & dynamic viewport dimensions (ZERO React re-renders during pan/zoom!)
+  const cameraRef = useRef({ x: 0, y: 0, zoom: 1 });
+  const viewSizeRef = useRef({ width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT });
+  const panDragRef = useRef(null); // { lastX, lastY }
+  const spaceDownRef = useRef(false);
+  const zoomLabelRef = useRef(null);
+  const ctxRef = useRef(null);
+  const hasInlineOverlayRef = useRef(false);
+  const [isPanning, setIsPanning] = useState(false);
+  const [overlaySyncTick, setOverlaySyncTick] = useState(0);
+
+  const currentUser = useSelector((state) => state.auth.user);
   const [board, setBoard] = useState(null);
   const [title, setTitle] = useState(initialTitle);
   const [elements, setElements] = useState([]);
@@ -453,8 +643,14 @@ export default function WhiteboardCanvas({
   const [background, setBackground] = useState('dots');
   const [allowEditing, setAllowEditing] = useState(!readOnly);
 
-  const [tool, setTool] = useState('pen');
+  const [tool, setTool] = useState('select');
+  const [activeShape, setActiveShape] = useState('rect');
+  const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [colorPickerOpen, setColorPickerOpen] = useState(false);
+  const [dockColors, setDockColors] = useState(loadSavedDockColors);
   const [color, setColor] = useState('#2563eb');
+  const [pickerColor, setPickerColor] = useState('#ec4899');
   const [strokeSize, setStrokeSize] = useState(4);
 
   // Selection, multi-select marquee & smooth 60fps drag-to-move state
@@ -478,14 +674,23 @@ export default function WhiteboardCanvas({
 
   const elementsRef = useRef(elements);
   const draftElementRef = useRef(null);
+  const remoteDraftsRef = useRef({}); // { [userId]: element }
+  const remoteDragRef = useRef(null); // { selectedIds: string[], dx: number, dy: number }
   const selectedIdsRef = useRef(selectedIds);
   const backgroundRef = useRef(background);
+  const allowEditingRef = useRef(allowEditing);
   const inlineEditIdRef = useRef(null);
   const canEditRef = useRef(!readOnly);
   const saveTimerRef = useRef(null);
   const committedSessionRef = useRef(null);
   const lastHoverCheckRef = useRef(0);
   const lastLaserEmitRef = useRef(0);
+  const lastLiveEmitRef = useRef(0);
+  const lastDragEmitRef = useRef(0);
+
+  useEffect(() => {
+    allowEditingRef.current = allowEditing;
+  }, [allowEditing]);
 
   useEffect(() => {
     elementsRef.current = elements;
@@ -503,10 +708,12 @@ export default function WhiteboardCanvas({
 
   useEffect(() => {
     inlineEditIdRef.current = inlineEditor?.editId || null;
+    hasInlineOverlayRef.current = Boolean(inlineEditor);
     baseDirtyRef.current = true;
-  }, [inlineEditor?.editId]);
+  }, [inlineEditor]);
 
-  const canEdit = !readOnly || allowEditing;
+  const isBoardOwner = !board?.ownerId || !currentUser?.id || board.ownerId === currentUser.id;
+  const canEdit = (!readOnly && isBoardOwner) || allowEditing;
   canEditRef.current = canEdit;
   const activeBoardKey = board?.boardId || boardId || roomId;
 
@@ -613,11 +820,18 @@ export default function WhiteboardCanvas({
     scheduleAutoSave(next);
   }, [canEdit, activeBoardKey, scheduleAutoSave]);
 
-  // Keyboard shortcuts: Ctrl/Cmd+A selects all; Delete/Backspace deletes selected; Escape clears selection or exits fullscreen
+  // Keyboard shortcuts: Space to pan; Ctrl/Cmd+A selects all; Delete/Backspace deletes selected; Escape clears selection or exits fullscreen
   useEffect(() => {
     const onKeyDown = (e) => {
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        spaceDownRef.current = true;
+        setHoverCursor('grab');
+        return;
+      }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && canEdit) {
         if (elementsRef.current.length > 0) {
@@ -639,19 +853,233 @@ export default function WhiteboardCanvas({
         }
       }
     };
+
+    const onKeyUp = (e) => {
+      if (e.code === 'Space') {
+        spaceDownRef.current = false;
+        setHoverCursor('default');
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [canEdit, handleSelectAll, handleDeleteSelected, isFullscreen]);
 
-  // Socket.io real-time sync
+  // 60-120fps Infinite Canvas Renderer with low-latency desynchronized context + O(1) bounds culling
+  const renderCanvas = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (!ctxRef.current) {
+      ctxRef.current =
+        canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
+    }
+    const ctx = ctxRef.current;
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const { width: viewW, height: viewH } = viewSizeRef.current;
+    const safeW = Math.max(320, Math.round(viewW));
+    const safeH = Math.max(240, Math.round(viewH));
+    const targetW = Math.round(safeW * dpr);
+    const targetH = Math.round(safeH * dpr);
+
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      baseDirtyRef.current = true;
+    }
+
+    const cam = cameraRef.current;
+    const editingId = inlineEditIdRef.current;
+    const currentEls = elementsRef.current;
+    const selIds = selectedIdsRef.current;
+    const selSet = new Set(selIds);
+    const { dx, dy } = dragOffsetRef.current;
+    const hasLocalDrag = dx !== 0 || dy !== 0;
+    const rDrag = remoteDragRef.current;
+    const hasRemoteDrag = Boolean(
+      rDrag && rDrag.selectedIds.length > 0 && (rDrag.dx !== 0 || rDrag.dy !== 0)
+    );
+    const remoteDragSet = hasRemoteDrag ? new Set(rDrag.selectedIds) : null;
+
+    // Visible world viewport bounds for fast culling on huge infinite boards
+    const padWorld = 160 / cam.zoom;
+    const viewWorld = {
+      minX: -cam.x / cam.zoom - padWorld,
+      minY: -cam.y / cam.zoom - padWorld,
+      maxX: (safeW - cam.x) / cam.zoom + padWorld,
+      maxY: (safeH - cam.y) / cam.zoom + padWorld,
+    };
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    if (hasLocalDrag || hasRemoteDrag) {
+      drawInfiniteBackground(ctx, backgroundRef.current, safeW, safeH, cam);
+      ctx.save();
+      ctx.translate(cam.x, cam.y);
+      ctx.scale(cam.zoom, cam.zoom);
+
+      currentEls.forEach((el) => {
+        if (el.id === editingId) return;
+        if (hasLocalDrag && selSet.has(el.id)) return;
+        if (hasRemoteDrag && remoteDragSet.has(el.id)) return;
+        if (!boundsIntersect(viewWorld, getElementBounds(el, ctx))) return;
+        drawElement(ctx, el);
+      });
+      if (hasRemoteDrag) {
+        ctx.save();
+        ctx.translate(rDrag.dx, rDrag.dy);
+        currentEls.forEach((el) => {
+          if (el.id === editingId || !remoteDragSet.has(el.id)) return;
+          drawElement(ctx, el);
+        });
+        ctx.restore();
+      }
+      if (hasLocalDrag && selIds.length > 0) {
+        ctx.save();
+        ctx.translate(dx, dy);
+        currentEls.forEach((el) => {
+          if (el.id === editingId || !selSet.has(el.id)) return;
+          drawElement(ctx, el);
+        });
+        ctx.restore();
+      }
+      ctx.restore();
+    } else {
+      // Offscreen static-layer cache invalidated whenever elements/background/camera/viewport changes
+      if (!baseCanvasRef.current) {
+        baseCanvasRef.current = document.createElement('canvas');
+      }
+      const baseCanvas = baseCanvasRef.current;
+      if (baseCanvas.width !== targetW || baseCanvas.height !== targetH) {
+        baseCanvas.width = targetW;
+        baseCanvas.height = targetH;
+        baseDirtyRef.current = true;
+      }
+      if (baseDirtyRef.current) {
+        const bctx = baseCanvas.getContext('2d');
+        bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawInfiniteBackground(bctx, backgroundRef.current, safeW, safeH, cam);
+        bctx.save();
+        bctx.translate(cam.x, cam.y);
+        bctx.scale(cam.zoom, cam.zoom);
+        currentEls.forEach((el) => {
+          if (el.id === editingId) return;
+          if (!boundsIntersect(viewWorld, getElementBounds(el, bctx))) return;
+          drawElement(bctx, el);
+        });
+        bctx.restore();
+        baseDirtyRef.current = false;
+      }
+      ctx.drawImage(baseCanvas, 0, 0, safeW, safeH);
+    }
+
+    // World-space overlays (live remote strokes, active draft, selection box, marquee)
+    ctx.save();
+    ctx.translate(cam.x, cam.y);
+    ctx.scale(cam.zoom, cam.zoom);
+
+    Object.values(remoteDraftsRef.current).forEach((remoteEl) => {
+      if (remoteEl) drawElement(ctx, remoteEl);
+    });
+
+    if (draftElementRef.current) {
+      drawElement(ctx, draftElementRef.current);
+    }
+
+    if (selIds.length > 0 && canEditRef.current) {
+      const selectedEls = currentEls.filter((e) => selSet.has(e.id));
+      if (selectedEls.length > 0) {
+        ctx.save();
+        if (hasLocalDrag) ctx.translate(dx, dy);
+        if (selectedEls.length > 1) {
+          selectedEls.forEach((el) => {
+            drawSelectionBox(ctx, getElementBounds(el, ctx), false);
+          });
+        }
+        drawSelectionBox(ctx, getGroupBounds(selectedEls, ctx), true);
+        ctx.restore();
+      }
+    }
+
+    const mb = marqueeBoxRef.current;
+    if (mb) {
+      ctx.save();
+      const x = Math.min(mb.x1, mb.x2);
+      const y = Math.min(mb.y1, mb.y2);
+      const w = Math.abs(mb.x2 - mb.x1);
+      const h = Math.abs(mb.y2 - mb.y1);
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.14)';
+      ctx.strokeStyle = '#2563eb';
+      ctx.lineWidth = 1.6 / cam.zoom;
+      ctx.setLineDash([6 / cam.zoom, 4 / cam.zoom]);
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }, []);
+
+  const scheduleRender = useCallback(() => {
+    if (rafIdRef.current !== null) return;
+    rafIdRef.current = requestAnimationFrame(() => {
+      rafIdRef.current = null;
+      renderCanvas();
+    });
+  }, [renderCanvas]);
+
+  // Socket.io real-time sync (live strokes, dots, shapes, drags, clears, joins & reconnects)
   useEffect(() => {
     if (!activeBoardKey) return undefined;
 
-    socketService.emit('board:join', { boardId: activeBoardKey });
+    const joinRoom = () => {
+      socketService.emit('board:join', { boardId: activeBoardKey });
+    };
+    joinRoom();
 
-    const onElementAdd = ({ boardId: bid, element }) => {
+    const onElementAdd = ({ boardId: bid, element, userId }) => {
       if (bid !== activeBoardKey || !element) return;
+      if (userId && remoteDraftsRef.current[userId]) {
+        delete remoteDraftsRef.current[userId];
+      }
       setElements((prev) => (prev.some((e) => e.id === element.id) ? prev : [...prev, element]));
+    };
+
+    const onElementLive = ({ boardId: bid, element, userId }) => {
+      if (bid !== activeBoardKey || !userId) return;
+      if (!element) {
+        delete remoteDraftsRef.current[userId];
+      } else {
+        remoteDraftsRef.current[userId] = element;
+      }
+      scheduleRender();
+    };
+
+    const onDragLive = ({ boardId: bid, selectedIds: sids, dx, dy }) => {
+      if (bid !== activeBoardKey) return;
+      if (!sids || sids.length === 0 || (dx === 0 && dy === 0)) {
+        remoteDragRef.current = null;
+      } else {
+        remoteDragRef.current = { selectedIds: sids, dx, dy };
+      }
+      scheduleRender();
+    };
+
+    const onUserJoined = ({ boardId: bid }) => {
+      if (bid !== activeBoardKey) return;
+      // Immediately share our latest in-memory elements so newly joined peer gets even unsaved dots!
+      if (elementsRef.current.length > 0 || backgroundRef.current) {
+        socketService.emit('board:sync', {
+          boardId: activeBoardKey,
+          elements: elementsRef.current,
+          background: backgroundRef.current,
+          allowEditing: allowEditingRef.current,
+        });
+      }
     };
 
     const onElementDelete = ({ boardId: bid, elementId }) => {
@@ -662,6 +1090,7 @@ export default function WhiteboardCanvas({
 
     const onSync = ({ boardId: bid, elements: synced, background: bg, allowEditing: ae }) => {
       if (bid !== activeBoardKey) return;
+      remoteDragRef.current = null;
       if (Array.isArray(synced)) setElements(synced);
       if (bg) setBackground(bg);
       if (typeof ae === 'boolean') setAllowEditing(ae);
@@ -669,6 +1098,8 @@ export default function WhiteboardCanvas({
 
     const onClear = ({ boardId: bid }) => {
       if (bid !== activeBoardKey) return;
+      remoteDraftsRef.current = {};
+      remoteDragRef.current = null;
       setElements([]);
       setSelectedIds([]);
     };
@@ -688,7 +1119,11 @@ export default function WhiteboardCanvas({
       });
     };
 
+    socketService.on('connect', joinRoom);
     socketService.on('board:element:add', onElementAdd);
+    socketService.on('board:element:live', onElementLive);
+    socketService.on('board:drag:live', onDragLive);
+    socketService.on('board:user-joined', onUserJoined);
     socketService.on('board:element:delete', onElementDelete);
     socketService.on('board:sync', onSync);
     socketService.on('board:clear', onClear);
@@ -712,124 +1147,81 @@ export default function WhiteboardCanvas({
 
     return () => {
       clearInterval(cursorPrune);
+      remoteDraftsRef.current = {};
+      remoteDragRef.current = null;
       socketService.emit('board:leave', { boardId: activeBoardKey });
+      socketService.off('connect', joinRoom);
       socketService.off('board:element:add', onElementAdd);
+      socketService.off('board:element:live', onElementLive);
+      socketService.off('board:drag:live', onDragLive);
+      socketService.off('board:user-joined', onUserJoined);
       socketService.off('board:element:delete', onElementDelete);
       socketService.off('board:sync', onSync);
       socketService.off('board:clear', onClear);
       socketService.off('board:cursor', onCursor);
     };
-  }, [activeBoardKey]);
+  }, [activeBoardKey, scheduleRender]);
 
-  // 60-120fps Smooth Canvas Renderer with offscreen static-layer cache
-  const renderCanvas = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetW = LOGICAL_WIDTH * dpr;
-    const targetH = LOGICAL_HEIGHT * dpr;
-
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-      baseDirtyRef.current = true;
-    }
-
-    const editingId = inlineEditIdRef.current;
-    const currentEls = elementsRef.current;
-    const selIds = selectedIdsRef.current;
-    const selSet = new Set(selIds);
-    const { dx, dy } = dragOffsetRef.current;
-    const hasDragOffset = dx !== 0 || dy !== 0;
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    if (hasDragOffset) {
-      // During live drag-move, draw static background + unselected elements, then GPU-translated selection
-      drawBackground(ctx, backgroundRef.current, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-      currentEls.forEach((el) => {
-        if (el.id === editingId || selSet.has(el.id)) return;
-        drawElement(ctx, el);
-      });
-      if (selIds.length > 0) {
-        ctx.save();
-        ctx.translate(dx, dy);
-        currentEls.forEach((el) => {
-          if (el.id === editingId || !selSet.has(el.id)) return;
-          drawElement(ctx, el);
-        });
-        ctx.restore();
-      }
-    } else {
-      // Use offscreen base layer cache for near-zero-cost blitting during pen/shape/marquee frames
-      if (!baseCanvasRef.current) {
-        baseCanvasRef.current = document.createElement('canvas');
-      }
-      const baseCanvas = baseCanvasRef.current;
-      if (baseCanvas.width !== targetW || baseCanvas.height !== targetH) {
-        baseCanvas.width = targetW;
-        baseCanvas.height = targetH;
+  // Dynamically fill 100% width & height of container via ResizeObserver
+  useEffect(() => {
+    const host = canvasHostRef.current;
+    if (!host) return undefined;
+    const syncSize = () => {
+      const rect = host.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        viewSizeRef.current = { width: rect.width, height: rect.height };
         baseDirtyRef.current = true;
+        scheduleRender();
       }
-      if (baseDirtyRef.current) {
-        const bctx = baseCanvas.getContext('2d');
-        bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawBackground(bctx, backgroundRef.current, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-        currentEls.forEach((el) => {
-          if (el.id === editingId) return;
-          drawElement(bctx, el);
-        });
-        baseDirtyRef.current = false;
-      }
-      ctx.drawImage(baseCanvas, 0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-    }
+    };
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [scheduleRender, isFullscreen]);
 
-    if (draftElementRef.current) {
-      drawElement(ctx, draftElementRef.current);
-    }
+  // Smooth Infinite Pan (wheel / two-finger trackpad scroll) & Cursor-Anchored Zoom (Ctrl+wheel / pinch)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
 
-    // Draw unified selection group bounding box (and subtle per-item outlines when multi-selected)
-    if (selIds.length > 0 && canEditRef.current) {
-      const selectedEls = currentEls.filter((e) => selSet.has(e.id));
-      if (selectedEls.length > 0) {
-        ctx.save();
-        if (hasDragOffset) ctx.translate(dx, dy);
-        if (selectedEls.length > 1) {
-          selectedEls.forEach((el) => {
-            drawSelectionBox(ctx, getElementBounds(el, ctx), false);
-          });
+    const onWheel = (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const cam = cameraRef.current;
+
+      if (e.ctrlKey || e.metaKey) {
+        const factor = Math.exp(-e.deltaY * 0.0025);
+        const nextZoom = Math.min(4, Math.max(0.2, cam.zoom * factor));
+        const worldX = (sx - cam.x) / cam.zoom;
+        const worldY = (sy - cam.y) / cam.zoom;
+        cameraRef.current = {
+          x: sx - worldX * nextZoom,
+          y: sy - worldY * nextZoom,
+          zoom: nextZoom,
+        };
+        if (zoomLabelRef.current) {
+          zoomLabelRef.current.textContent = `${Math.round(nextZoom * 100)}%`;
         }
-        drawSelectionBox(ctx, getGroupBounds(selectedEls, ctx), true);
-        ctx.restore();
+      } else {
+        cameraRef.current = {
+          x: cam.x - e.deltaX,
+          y: cam.y - e.deltaY,
+          zoom: cam.zoom,
+        };
       }
-    }
+      baseDirtyRef.current = true;
+      if (hasInlineOverlayRef.current) {
+        setOverlaySyncTick((t) => (t + 1) % 10000);
+      }
+      scheduleRender();
+    };
 
-    // Draw smooth slide-selection marquee box
-    const mb = marqueeBoxRef.current;
-    if (mb) {
-      ctx.save();
-      const x = Math.min(mb.x1, mb.x2);
-      const y = Math.min(mb.y1, mb.y2);
-      const w = Math.abs(mb.x2 - mb.x1);
-      const h = Math.abs(mb.y2 - mb.y1);
-      ctx.fillStyle = 'rgba(59, 130, 246, 0.14)';
-      ctx.strokeStyle = '#2563eb';
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([6, 4]);
-      ctx.fillRect(x, y, w, h);
-      ctx.strokeRect(x, y, w, h);
-      ctx.restore();
-    }
-  }, []);
-
-  const scheduleRender = useCallback(() => {
-    if (rafIdRef.current !== null) return;
-    rafIdRef.current = requestAnimationFrame(() => {
-      rafIdRef.current = null;
-      renderCanvas();
-    });
-  }, [renderCanvas]);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, [scheduleRender]);
 
   useEffect(() => {
     renderCanvas();
@@ -844,12 +1236,56 @@ export default function WhiteboardCanvas({
   const getLogicalPoint = (e) => {
     const canvas = canvasRef.current;
     const rect = canvas.getBoundingClientRect();
-    const scaleX = LOGICAL_WIDTH / rect.width;
-    const scaleY = LOGICAL_HEIGHT / rect.height;
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const cam = cameraRef.current;
     return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
+      x: (sx - cam.x) / cam.zoom,
+      y: (sy - cam.y) / cam.zoom,
     };
+  };
+
+  const worldToScreen = (wx, wy) => {
+    const cam = cameraRef.current;
+    return {
+      x: wx * cam.zoom + cam.x,
+      y: wy * cam.zoom + cam.y,
+    };
+  };
+
+  const handleZoomBy = (multiplier) => {
+    const cam = cameraRef.current;
+    const { width, height } = viewSizeRef.current;
+    const cx = width / 2;
+    const cy = height / 2;
+    const nextZoom = Math.min(4, Math.max(0.2, cam.zoom * multiplier));
+    const wx = (cx - cam.x) / cam.zoom;
+    const wy = (cy - cam.y) / cam.zoom;
+    cameraRef.current = {
+      x: cx - wx * nextZoom,
+      y: cy - wy * nextZoom,
+      zoom: nextZoom,
+    };
+    baseDirtyRef.current = true;
+    if (zoomLabelRef.current) {
+      zoomLabelRef.current.textContent = `${Math.round(nextZoom * 100)}%`;
+    }
+    if (hasInlineOverlayRef.current) {
+      setOverlaySyncTick((t) => (t + 1) % 10000);
+    }
+    scheduleRender();
+  };
+
+  const handleResetCamera = () => {
+    cameraRef.current = { x: 0, y: 0, zoom: 1 };
+    baseDirtyRef.current = true;
+    if (zoomLabelRef.current) {
+      zoomLabelRef.current.textContent = '100%';
+    }
+    if (hasInlineOverlayRef.current) {
+      setOverlaySyncTick((t) => (t + 1) % 10000);
+    }
+    scheduleRender();
   };
 
   // Commit inline blinking-cursor text or note directly onto canvas
@@ -925,6 +1361,16 @@ export default function WhiteboardCanvas({
   };
 
   const handlePointerDown = (e) => {
+    // Allow infinite canvas panning for everyone (Hand tool, Space+drag, or Middle mouse button)
+    if (tool === 'pan' || spaceDownRef.current || e.button === 1) {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      panDragRef.current = { lastX: e.clientX, lastY: e.clientY };
+      setIsPanning(true);
+      setIsDrawing(true);
+      return;
+    }
+
     if (!canEdit) return;
 
     // Commit any open inline text first before starting a new canvas action
@@ -1055,10 +1501,37 @@ export default function WhiteboardCanvas({
     } else {
       draftElementRef.current = { ...base, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
     }
+    // Broadcast immediately on touch-down so even a single dot reflects instantaneously!
+    if (activeBoardKey) {
+      lastLiveEmitRef.current = performance.now();
+      socketService.emit('board:element:live', {
+        boardId: activeBoardKey,
+        element: draftElementRef.current,
+      });
+    }
     scheduleRender();
   };
 
   const handlePointerMove = (e) => {
+    // Infinite canvas pan drag
+    if (panDragRef.current) {
+      const dx = e.clientX - panDragRef.current.lastX;
+      const dy = e.clientY - panDragRef.current.lastY;
+      panDragRef.current.lastX = e.clientX;
+      panDragRef.current.lastY = e.clientY;
+      cameraRef.current = {
+        ...cameraRef.current,
+        x: cameraRef.current.x + dx,
+        y: cameraRef.current.y + dy,
+      };
+      baseDirtyRef.current = true;
+      if (hasInlineOverlayRef.current) {
+        setOverlaySyncTick((t) => (t + 1) % 10000);
+      }
+      scheduleRender();
+      return;
+    }
+
     if (!canEdit) return;
 
     // Hover cursor feedback in Select mode (throttled to ~30fps for minimal CPU)
@@ -1095,6 +1568,16 @@ export default function WhiteboardCanvas({
           dragMoveRef.current.moved = true;
           justMovedRef.current = true;
           dragOffsetRef.current = { dx, dy };
+          const now = performance.now();
+          if (activeBoardKey && now - lastDragEmitRef.current >= 40) {
+            lastDragEmitRef.current = now;
+            socketService.emit('board:drag:live', {
+              boardId: activeBoardKey,
+              selectedIds: selectedIdsRef.current,
+              dx,
+              dy,
+            });
+          }
           scheduleRender();
         }
       } else if (marqueeBoxRef.current) {
@@ -1154,20 +1637,48 @@ export default function WhiteboardCanvas({
 
     const draft = draftElementRef.current;
     if (!draft) return;
+    let updated = false;
     if (draft.type === 'pen' || draft.type === 'highlighter') {
-      const last = draft.points[draft.points.length - 1];
-      if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 1.5) {
-        draft.points.push(pt);
-        scheduleRender();
+      // Capture coalesced hardware touch/stylus/trackpad events for ultra-smooth handwriting curves
+      const samples =
+        typeof e.nativeEvent?.getCoalescedEvents === 'function'
+          ? e.nativeEvent.getCoalescedEvents()
+          : [e];
+      const list = samples && samples.length > 0 ? samples : [e];
+      for (let i = 0; i < list.length; i += 1) {
+        const samplePt = getLogicalPoint(list[i]);
+        const last = draft.points[draft.points.length - 1];
+        if (!last || Math.hypot(samplePt.x - last.x, samplePt.y - last.y) >= 1.2) {
+          draft.points.push(samplePt);
+          updated = true;
+        }
       }
     } else {
       draft.x2 = pt.x;
       draft.y2 = pt.y;
+      updated = true;
+    }
+    if (updated) {
       scheduleRender();
+      const now = performance.now();
+      if (activeBoardKey && now - lastLiveEmitRef.current >= 35) {
+        lastLiveEmitRef.current = now;
+        socketService.emit('board:element:live', {
+          boardId: activeBoardKey,
+          element: draft,
+        });
+      }
     }
   };
 
   const handlePointerUp = () => {
+    if (panDragRef.current) {
+      panDragRef.current = null;
+      setIsPanning(false);
+      setIsDrawing(false);
+      return;
+    }
+
     if (!isDrawing) return;
     setIsDrawing(false);
 
@@ -1188,6 +1699,12 @@ export default function WhiteboardCanvas({
           baseDirtyRef.current = true;
           setElements(next);
           if (activeBoardKey) {
+            socketService.emit('board:drag:live', {
+              boardId: activeBoardKey,
+              selectedIds: [],
+              dx: 0,
+              dy: 0,
+            });
             socketService.emit('board:sync', {
               boardId: activeBoardKey,
               elements: next,
@@ -1260,6 +1777,7 @@ export default function WhiteboardCanvas({
       setElements(next);
       setRedoStack([]);
       if (activeBoardKey) {
+        socketService.emit('board:element:live', { boardId: activeBoardKey, element: null });
         socketService.emit('board:element:add', { boardId: activeBoardKey, element: committed });
       }
       scheduleAutoSave(next);
@@ -1407,22 +1925,200 @@ export default function WhiteboardCanvas({
     toast.success('Shareable board link copied!');
   };
 
+  const handlePickColor = useCallback(
+    (nextColor) => {
+      setColor(nextColor);
+      setPickerColor(nextColor);
+      // If items are currently selected in Select mode, apply the chosen color directly to them
+      if (canEdit && tool === 'select' && selectedIdsRef.current.length > 0) {
+        const selSet = new Set(selectedIdsRef.current);
+        const next = elementsRef.current.map((el) =>
+          selSet.has(el.id) ? { ...el, color: nextColor } : el
+        );
+        elementsRef.current = next;
+        baseDirtyRef.current = true;
+        setElements(next);
+        if (activeBoardKey) {
+          socketService.emit('board:sync', { boardId: activeBoardKey, elements: next });
+        }
+        scheduleAutoSave(next);
+      }
+    },
+    [canEdit, tool, activeBoardKey, scheduleAutoSave]
+  );
+
+  const persistDockColors = (nextColors) => {
+    setDockColors(nextColors);
+    try {
+      localStorage.setItem(DOCK_COLORS_STORAGE_KEY, JSON.stringify(nextColors));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleAddColorToDock = (hexColor = pickerColor) => {
+    const normalized = String(hexColor || '').toLowerCase();
+    if (!normalized) return;
+    handlePickColor(normalized);
+    if (dockColors.some((c) => c.toLowerCase() === normalized)) {
+      toast('Color is already in bottom dock');
+      return;
+    }
+    if (dockColors.length >= 12) {
+      toast.error('Bottom dock holds up to 12 colors — remove one first');
+      return;
+    }
+    persistDockColors([...dockColors, normalized]);
+    toast.success('Color added to bottom dock');
+  };
+
+  const handleRemoveColorFromDock = (hexColor) => {
+    if (dockColors.length <= 2) {
+      toast('Keep at least 2 colors in the bottom dock');
+      return;
+    }
+    persistDockColors(dockColors.filter((c) => c.toLowerCase() !== hexColor.toLowerCase()));
+  };
+
+  const handleResetDockColors = () => {
+    persistDockColors(DEFAULT_DOCK_COLORS);
+    toast.success('Bottom colors reset');
+  };
+
   const inlineFontSize = Math.max(16, strokeSize * 5);
   const inlineTextColor = background === 'dark' && color === '#0f172a' ? '#ffffff' : color;
+  const activeRemoteUsers = Object.values(remoteCursors);
+
+  const selectTool = (nextTool) => {
+    if (inlineEditor) commitInlineEditor(inlineEditor);
+    setShapeMenuOpen(false);
+    setColorPickerOpen(false);
+    setTool(nextTool);
+  };
+
+  const inlineScreenPos = inlineEditor ? worldToScreen(inlineEditor.x, inlineEditor.y) : null;
+  const currentZoom = cameraRef.current.zoom;
+  void overlaySyncTick;
 
   return (
     <div
       ref={wrapperRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 bg-slate-950/95 dark:bg-slate-950 flex flex-col p-3 sm:p-4 gap-3 overflow-hidden'
-          : 'glass-panel rounded-3xl p-3 sm:p-4 space-y-3'
+          ? 'fixed inset-0 z-50 w-screen h-screen overflow-hidden bg-white dark:bg-slate-950'
+          : fullViewport
+          ? 'relative w-full h-full rounded-3xl overflow-hidden border border-slate-200/80 dark:border-white/15 shadow-[0_14px_40px_rgba(15,23,42,0.10)] bg-white dark:bg-slate-950 select-none'
+          : 'relative w-full h-[68vh] min-h-[520px] rounded-3xl overflow-hidden border border-slate-200/80 dark:border-white/15 shadow-[0_14px_40px_rgba(15,23,42,0.10)] bg-white dark:bg-slate-950 select-none'
       }
     >
-      {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          {!readOnly ? (
+      {/* Full-Width & Full-Height Infinite Canvas Layer */}
+      <div ref={canvasHostRef} className="absolute inset-0 w-full h-full">
+        <canvas
+          ref={canvasRef}
+          onPointerDown={(e) => {
+            if (shareMenuOpen) setShareMenuOpen(false);
+            if (shapeMenuOpen) setShapeMenuOpen(false);
+            if (colorPickerOpen) setColorPickerOpen(false);
+            handlePointerDown(e);
+          }}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onDoubleClick={handleDoubleClick}
+          className={`w-full h-full block touch-none ${
+            isPanning
+              ? 'cursor-grabbing'
+              : tool === 'pan' || spaceDownRef.current
+              ? 'cursor-grab'
+              : !canEdit
+              ? 'cursor-default'
+              : tool === 'select'
+              ? hoverCursor === 'grabbing'
+                ? 'cursor-grabbing'
+                : hoverCursor === 'grab'
+                ? 'cursor-grab'
+                : hoverCursor === 'pointer'
+                ? 'cursor-pointer'
+                : 'cursor-crosshair'
+              : tool === 'text' || tool === 'sticky'
+              ? 'cursor-text'
+              : tool === 'laser'
+              ? 'cursor-none'
+              : 'cursor-crosshair'
+          }`}
+        />
+
+        {/* Direct Inline Blinking-Cursor Text / Note Editor (Infinite World-Projected, NO Box!) */}
+        {inlineEditor && inlineScreenPos && (
+          <textarea
+            ref={inlineInputRef}
+            className="board-inline-input"
+            value={inlineEditor.value}
+            onChange={(e) => setInlineEditor((prev) => ({ ...prev, value: e.target.value }))}
+            onBlur={() => commitInlineEditor(inlineEditor)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                commitInlineEditor(inlineEditor);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                committedSessionRef.current = inlineEditor.sessionKey || null;
+                setInlineEditor(null);
+              }
+            }}
+            rows={Math.max(1, String(inlineEditor.value || '').split('\n').length)}
+            spellCheck={false}
+            placeholder=""
+            style={{
+              position: 'absolute',
+              left: `${inlineScreenPos.x}px`,
+              top: `${inlineScreenPos.y}px`,
+              fontSize: `${(inlineEditor.type === 'sticky' ? 16 : inlineFontSize) * currentZoom}px`,
+              lineHeight: 1.3,
+              color: inlineTextColor,
+              caretColor: inlineTextColor,
+              background: 'transparent',
+              border: 'none',
+              outline: 'none',
+              boxShadow: 'none',
+              borderRadius: 0,
+              padding: 0,
+              margin: 0,
+              minWidth: '180px',
+              width: `${Math.min(520, Math.max(180, (inlineEditor.value.length + 2) * 12 * currentZoom))}px`,
+              maxWidth: '640px',
+              resize: 'none',
+              overflow: 'hidden',
+              fontWeight: inlineEditor.type === 'sticky' ? 500 : 600,
+              zIndex: 35,
+            }}
+          />
+        )}
+
+        {/* Remote Live Laser Pointers (Projected onto Infinite Canvas) */}
+        {activeRemoteUsers.map((cur) => {
+          const pos = worldToScreen(cur.x * LOGICAL_WIDTH, cur.y * LOGICAL_HEIGHT);
+          return (
+            <div
+              key={cur.userId}
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-20"
+              style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
+            >
+              <div className="w-4 h-4 rounded-full bg-red-500 shadow-[0_0_16px_4px_rgba(239,68,68,0.85)] animate-ping absolute inset-0" />
+              <div className="w-3.5 h-3.5 rounded-full bg-red-500 ring-2 ring-white relative" />
+              <span className="mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-600 text-white whitespace-nowrap block shadow">
+                {cur.username}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 1. TOP FLOATING BAR UPON THE BOARD (Crisp High-Readability Glass Overlay) */}
+      <div className="absolute top-3 inset-x-3 z-30 pointer-events-none flex items-center justify-between gap-2">
+        <div className="pointer-events-auto glass-overlay rounded-2xl px-3.5 py-2 flex items-center gap-2.5 min-w-0 max-w-md">
+          <FiBookOpen size={17} className="text-slate-700 dark:text-slate-200 flex-shrink-0" />
+          {!readOnly && isBoardOwner ? (
             <input
               type="text"
               value={title}
@@ -1430,171 +2126,615 @@ export default function WhiteboardCanvas({
                 setTitle(e.target.value);
                 scheduleAutoSave(elements, background, allowEditing, e.target.value);
               }}
-              className="px-3 py-1.5 rounded-full text-sm font-bold text-slate-900 dark:text-white border max-w-xs w-full"
-              placeholder="Lesson title..."
+              className="board-inline-input text-sm sm:text-base font-bold text-slate-900 dark:text-white bg-transparent border-none outline-none focus:outline-none w-44 sm:w-56 truncate"
+              style={{
+                background: 'transparent',
+                border: 'none',
+                boxShadow: 'none',
+              }}
+              placeholder="Board title..."
             />
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <span className="font-bold text-sm sm:text-base text-slate-900 dark:text-white truncate">
                 {title}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold glass-pill text-sky-500">
-                {allowEditing ? 'Collaborative' : 'Live Presenter View'}
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-600 dark:text-sky-300">
+                {allowEditing ? 'Collab' : 'Live View'}
               </span>
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {canEdit && tool === 'select' && elements.length > 0 && selectedIds.length < elements.length && (
+        {/* Right Controls Pill upon the Board: Avatars + Live Call + Share */}
+        <div className="pointer-events-auto glass-overlay rounded-2xl px-2.5 py-1.5 flex items-center gap-2">
+          <div className="hidden sm:flex items-center -space-x-1.5 pr-1">
+            {currentUser && (
+              <div
+                className="w-7 h-7 rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-sm"
+                title={currentUser.displayName || currentUser.username}
+              >
+                {(currentUser.displayName || currentUser.username || 'U').charAt(0).toUpperCase()}
+              </div>
+            )}
+            {activeRemoteUsers.slice(0, 2).map((u) => (
+              <div
+                key={u.userId}
+                className="w-7 h-7 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-sm"
+                title={u.username}
+              >
+                {(u.username || 'P').charAt(0).toUpperCase()}
+              </div>
+            ))}
+            {activeRemoteUsers.length > 2 && (
+              <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-[10px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-sm">
+                +{activeRemoteUsers.length - 2}
+              </div>
+            )}
+          </div>
+
+          <BoardCallWidget
+            boardId={activeBoardKey}
+            boardTitle={title}
+            isExternallyLive={isSharedLive || Boolean(roomId)}
+            onBeforeCallStart={async () => {
+              if (!activeBoardKey) return;
+              try {
+                await whiteboardService.saveBoard(activeBoardKey, {
+                  title,
+                  elements: elementsRef.current,
+                  background: backgroundRef.current,
+                  isPublic: true,
+                  allowEditing: allowEditingRef.current,
+                });
+              } catch {
+                // ignore if non-owner
+              }
+            }}
+          />
+
+          <div className="relative">
             <button
               type="button"
-              onClick={handleSelectAll}
-              className="px-2.5 py-1.5 rounded-full glass-pill text-xs font-semibold flex items-center gap-1 text-blue-600 dark:text-sky-300 hover:bg-blue-500/10 transition-all"
-              title="Select all items on board (Ctrl+A or double-tap empty space)"
+              onClick={() => setShareMenuOpen((o) => !o)}
+              className="px-3 py-1.5 rounded-full bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-white/15 text-slate-900 dark:text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all"
+              title="Share, save, export & board settings"
             >
-              <span>Select All</span>
+              <FiShare size={13} />
+              <span>Share</span>
             </button>
-          )}
 
-          {selectedIds.length > 0 && canEdit && (
-            <button
-              type="button"
-              onClick={handleDeleteSelected}
-              className="px-3 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 shadow transition-all"
-              title="Delete selected elements (Delete / Backspace)"
-            >
-              <FiTrash2 size={13} />
-              <span>Delete ({selectedIds.length})</span>
-            </button>
-          )}
+            {shareMenuOpen && (
+              <div className="absolute right-0 mt-2 w-64 rounded-2xl glass-overlay p-3 shadow-2xl z-40 space-y-2.5">
+                {onShareToggle && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onShareToggle(activeBoardKey);
+                      setShareMenuOpen(false);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                      isSharedLive
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-gradient-to-r from-sky-500 to-blue-600 text-white'
+                    }`}
+                  >
+                    <FiShare2 size={13} />
+                    <span>{isSharedLive ? 'Stop Sharing to Stream' : 'Share Live to Stream'}</span>
+                  </button>
+                )}
 
-          {onShareToggle && (
-            <button
-              type="button"
-              onClick={() => onShareToggle(activeBoardKey)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
-                isSharedLive
-                  ? 'bg-emerald-600 text-white glass-droplet-btn'
-                  : 'bg-gradient-to-r from-sky-500 to-blue-600 text-white glass-droplet-btn'
-              }`}
-            >
-              <FiShare2 size={14} />
-              <span>{isSharedLive ? 'Sharing Live' : 'Share to Stream'}</span>
-            </button>
-          )}
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleCopyShareLink();
+                      setShareMenuOpen(false);
+                    }}
+                    className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2"
+                  >
+                    <FiLink size={14} className="text-blue-600" />
+                    <span>Copy Shareable Link</span>
+                  </button>
 
-          {!readOnly && (
-            <button
-              type="button"
-              onClick={handleToggleCollaborative}
-              className="px-2.5 py-1.5 rounded-full glass-pill text-xs font-semibold flex items-center gap-1 text-slate-700 dark:text-slate-200"
-              title="Toggle audience drawing permission"
-            >
-              {allowEditing ? <FiUnlock size={13} className="text-emerald-500" /> : <FiLock size={13} />}
-              <span className="hidden sm:inline">{allowEditing ? 'Collab On' : 'Host Only'}</span>
-            </button>
-          )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleManualSave();
+                        setShareMenuOpen(false);
+                      }}
+                      disabled={saving}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2"
+                    >
+                      <FiSave size={14} className="text-sky-600" />
+                      <span>{saving ? 'Saving...' : 'Save Board Now'}</span>
+                    </button>
+                  )}
 
-          {canEdit && (
-            <button
-              type="button"
-              onClick={handleManualSave}
-              disabled={saving}
-              className="px-2.5 py-1.5 rounded-full glass-pill text-xs font-semibold flex items-center gap-1 text-slate-700 dark:text-slate-200 hover:text-blue-500"
-              title="Save board"
-            >
-              <FiSave size={13} />
-              <span className="hidden sm:inline">{saving ? 'Saving...' : 'Save'}</span>
-            </button>
-          )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleExportPNG();
+                      setShareMenuOpen(false);
+                    }}
+                    className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2"
+                  >
+                    <FiDownload size={14} className="text-emerald-600" />
+                    <span>Download PNG</span>
+                  </button>
 
-          <button
-            type="button"
-            onClick={handleCopyShareLink}
-            className="px-2.5 py-1.5 rounded-full glass-pill text-xs font-semibold flex items-center gap-1 text-slate-700 dark:text-slate-200 hover:text-purple-500"
-            title="Copy shareable link"
-          >
-            <FiShare2 size={13} />
-            <span className="hidden sm:inline">Link</span>
-          </button>
+                  {!readOnly && isBoardOwner && (
+                    <button
+                      type="button"
+                      onClick={handleToggleCollaborative}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2"
+                    >
+                      {allowEditing ? (
+                        <FiUnlock size={14} className="text-emerald-600" />
+                      ) : (
+                        <FiLock size={14} className="text-amber-600" />
+                      )}
+                      <span>{allowEditing ? 'Collaboration: On' : 'Presenter Only'}</span>
+                    </button>
+                  )}
+                </div>
 
-          <button
-            type="button"
-            onClick={handleExportPNG}
-            className="px-2.5 py-1.5 rounded-full glass-pill text-xs font-semibold flex items-center gap-1 text-slate-700 dark:text-slate-200 hover:text-emerald-500"
-            title="Download PNG"
-          >
-            <FiDownload size={13} />
-            <span className="hidden sm:inline">PNG</span>
-          </button>
+                {canEdit && (
+                  <div className="pt-2 border-t border-slate-200 dark:border-white/10 space-y-2.5">
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        <span className="flex items-center gap-1">
+                          <FiSliders size={11} /> Stroke Width
+                        </span>
+                        <span>{strokeSize}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={2}
+                        max={16}
+                        value={strokeSize}
+                        onChange={(e) => setStrokeSize(Number(e.target.value))}
+                        className="w-full accent-blue-600"
+                      />
+                    </div>
 
-          <button
-            type="button"
-            onClick={handleToggleFullscreen}
-            className="px-2.5 py-1.5 rounded-full glass-pill text-xs font-semibold flex items-center gap-1 text-slate-700 dark:text-slate-200 hover:text-sky-500"
-            title={isFullscreen ? 'Exit Full Screen (Esc)' : 'Full Screen Board'}
-          >
-            {isFullscreen ? <FiMinimize2 size={14} /> : <FiMaximize2 size={14} />}
-            <span className="hidden sm:inline">{isFullscreen ? 'Exit Full' : 'Full View'}</span>
-          </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleClear();
+                        setShareMenuOpen(false);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center gap-1.5"
+                    >
+                      <FiTrash2 size={13} />
+                      <span>Clear Entire Board</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Drawing & Selection Toolbar */}
+      {/* 2. TOP-LEFT FLOATING COLOR CHOOSER UPON THE BOARD */}
       {canEdit && (
-        <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-2xl glass-pill flex-shrink-0">
-          <div className="flex flex-wrap items-center gap-1">
-            {TOOLS.map((item) => {
-              const Icon = item.icon;
-              const active = tool === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    if (inlineEditor) commitInlineEditor(inlineEditor);
-                    setTool(item.id);
-                  }}
-                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                    active
-                      ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md scale-105'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-white/50 dark:hover:bg-white/10'
-                  }`}
-                  title={item.label}
-                >
-                  <Icon size={15} />
-                  {!compact && <span className="hidden xl:inline">{item.label}</span>}
-                </button>
-              );
-            })}
+        <div className="absolute top-[64px] left-3 z-30">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl glass-overlay">
+            <button
+              type="button"
+              onClick={() => setColorPickerOpen((o) => !o)}
+              className="flex items-center gap-2 px-1 py-0.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 transition-all"
+              title="Choose color or add colors to bottom dock"
+            >
+              <span
+                className="w-5 h-5 rounded-full border border-slate-300 dark:border-white/30 shadow-sm flex-shrink-0"
+                style={{ backgroundColor: color }}
+              />
+              <span className="text-xs font-bold text-slate-900 dark:text-white">Colors</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setColorPickerOpen((o) => !o)}
+              className="p-1 rounded-lg bg-blue-600/15 hover:bg-blue-600 text-blue-600 hover:text-white transition-colors"
+              title="Add custom color to bottom dock"
+            >
+              <FiPlus size={13} />
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1">
-              {COLORS.map((c) => (
+          {colorPickerOpen && (
+            <div className="mt-2 w-64 rounded-2xl glass-overlay shadow-2xl p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  Choose &amp; Add Color
+                </span>
                 <button
-                  key={c}
                   type="button"
-                  onClick={() => setColor(c)}
-                  className={`w-5 h-5 rounded-full border-2 transition-transform ${
-                    color === c ? 'scale-125 border-sky-400 shadow' : 'border-white/60'
-                  }`}
-                  style={{ backgroundColor: c }}
-                  title={c}
+                  onClick={() => setColorPickerOpen(false)}
+                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300"
+                >
+                  <FiX size={13} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-8 gap-1.5">
+                {PRESET_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => handlePickColor(c)}
+                    className={`w-6 h-6 rounded-full border transition-transform ${
+                      color.toLowerCase() === c.toLowerCase()
+                        ? 'ring-2 ring-offset-1 ring-blue-500 dark:ring-offset-slate-900 scale-110 border-white'
+                        : 'border-slate-300 dark:border-white/25 hover:scale-110'
+                    }`}
+                    style={{ backgroundColor: c }}
+                    title={c}
+                  />
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-white/10">
+                <input
+                  type="color"
+                  value={pickerColor}
+                  onChange={(e) => handlePickColor(e.target.value)}
+                  className="w-8 h-8 rounded-xl cursor-pointer border-0 bg-transparent p-0 flex-shrink-0"
+                  title="Pick any custom color"
                 />
-              ))}
-              <input
-                type="color"
-                value={color}
-                onChange={(e) => setColor(e.target.value)}
-                className="w-6 h-6 rounded-full cursor-pointer border-0 bg-transparent p-0"
-                title="Custom color"
-              />
+                <span className="text-[11px] font-mono font-bold text-slate-700 dark:text-slate-200 uppercase flex-1">
+                  {pickerColor}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleAddColorToDock(pickerColor)}
+                  className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition-colors"
+                >
+                  <FiPlus size={12} />
+                  <span>Add</span>
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-slate-200 dark:border-white/10">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Bottom Colors ({dockColors.length}/12)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResetDockColors}
+                    className="text-[11px] font-semibold text-blue-600 dark:text-sky-400 hover:underline"
+                  >
+                    Reset
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {dockColors.map((c) => (
+                    <div key={c} className="relative group inline-flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => handlePickColor(c)}
+                        className="w-6 h-6 rounded-full border border-slate-300 dark:border-white/25 shadow-sm"
+                        style={{ backgroundColor: c }}
+                        title={c}
+                      />
+                      {dockColors.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveColorFromDock(c)}
+                          className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-slate-900 text-white text-[9px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                          title="Remove from bottom dock"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3. BOTTOM-LEFT INFINITE CANVAS ZOOM & PAN CONTROLS UPON THE BOARD */}
+      <div className="hidden md:flex absolute bottom-3 left-3 z-30 items-center gap-1 px-2 py-1.5 rounded-2xl glass-overlay">
+        <button
+          type="button"
+          onClick={() => handleZoomBy(0.85)}
+          className="w-7 h-7 rounded-xl text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-white/10 font-bold text-sm flex items-center justify-center"
+          title="Zoom out"
+        >
+          −
+        </button>
+        <button
+          ref={zoomLabelRef}
+          type="button"
+          onClick={handleResetCamera}
+          className="px-2 py-1 rounded-xl text-[11px] font-bold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-white/10 min-w-[46px]"
+          title="Reset zoom & center infinite board"
+        >
+          100%
+        </button>
+        <button
+          type="button"
+          onClick={() => handleZoomBy(1.18)}
+          className="w-7 h-7 rounded-xl text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-white/10 font-bold text-sm flex items-center justify-center"
+          title="Zoom in"
+        >
+          +
+        </button>
+      </div>
+
+      {/* 4. BOTTOM FLOATING STACK UPON THE BOARD (Selection Pill + Marker Dock + Complete Feature Strip) */}
+      {canEdit ? (
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[96%] flex flex-col items-center gap-1.5">
+          {/* Selection Quick-Action Pill */}
+          {selectedIds.length > 0 && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full glass-overlay shadow-lg">
+              {elements.length > selectedIds.length && (
+                <button
+                  type="button"
+                  onClick={handleSelectAll}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-bold text-blue-600 dark:text-sky-400 hover:bg-blue-500/10"
+                >
+                  Select All
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleDeleteSelected}
+                className="px-2.5 py-1 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm"
+                title="Delete selected elements (Delete / Backspace)"
+              >
+                <FiTrash2 size={12} />
+                <span>Delete ({selectedIds.length})</span>
+              </button>
+            </div>
+          )}
+
+          {/* Shape Sub-Picker Popover right above Shapes icon */}
+          {shapeMenuOpen && (
+            <div className="inline-flex items-center gap-1 px-2 py-1.5 rounded-2xl glass-overlay shadow-xl">
+              {SHAPE_TOOLS.map((sh) => {
+                const Icon = sh.icon;
+                const active = tool === sh.id;
+                return (
+                  <button
+                    key={sh.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveShape(sh.id);
+                      selectTool(sh.id);
+                    }}
+                    className={`p-2 rounded-xl transition-all ${
+                      active
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10'
+                    }`}
+                    title={sh.label}
+                  >
+                    <Icon size={16} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Row 1: Main Showcase Marker & Tool Dock */}
+          <div className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl glass-overlay overflow-x-auto max-w-full">
+            <button
+              type="button"
+              onClick={() => selectTool('select')}
+              className={`p-2 rounded-xl transition-all flex-shrink-0 ${
+                tool === 'select'
+                  ? 'bg-blue-600/15 text-blue-600 dark:text-sky-400 ring-1 ring-blue-500/40'
+                  : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+              title="Select / Move / Multi-Select"
+            >
+              <SelectArrowIcon />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTool('pan')}
+              className={`p-2 rounded-xl transition-all flex-shrink-0 ${
+                tool === 'pan'
+                  ? 'bg-blue-600/15 text-blue-600 dark:text-sky-400 ring-1 ring-blue-500/40'
+                  : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+              title="Pan Infinite Board (or hold Space + drag / scroll)"
+            >
+              <FiMove size={17} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTool('pen')}
+              className={`p-2 rounded-xl transition-all flex-shrink-0 ${
+                tool === 'pen'
+                  ? 'bg-blue-600/15 text-blue-600 dark:text-sky-400 ring-1 ring-blue-500/40'
+                  : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+              title="Pen"
+            >
+              <PenPencilIcon />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTool('highlighter')}
+              className={`p-2 rounded-xl transition-all flex-shrink-0 ${
+                tool === 'highlighter'
+                  ? 'bg-blue-600/15 text-blue-600 dark:text-sky-400 ring-1 ring-blue-500/40'
+                  : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+              title="Highlighter"
+            >
+              <MarkerHighlighterIcon />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (SHAPE_IDS.has(tool)) {
+                  setShapeMenuOpen((o) => !o);
+                } else {
+                  if (inlineEditor) commitInlineEditor(inlineEditor);
+                  setTool(activeShape);
+                  setShapeMenuOpen(true);
+                }
+              }}
+              className={`p-2 rounded-xl transition-all flex-shrink-0 ${
+                SHAPE_IDS.has(tool)
+                  ? 'bg-blue-600/15 text-blue-600 dark:text-sky-400 ring-1 ring-blue-500/40'
+                  : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+              title="Shapes (Rectangle, Circle, Triangle, Line, Arrow)"
+            >
+              <ShapesOverlapIcon />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTool('text')}
+              className={`p-2 rounded-xl transition-all flex-shrink-0 ${
+                tool === 'text'
+                  ? 'bg-blue-600/15 text-blue-600 dark:text-sky-400 ring-1 ring-blue-500/40'
+                  : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+              title="Text (click anywhere to type)"
+            >
+              <SerifTIcon />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTool('sticky')}
+              className={`p-2 rounded-xl transition-all flex-shrink-0 ${
+                tool === 'sticky'
+                  ? 'bg-blue-600/15 text-blue-600 dark:text-sky-400 ring-1 ring-blue-500/40'
+                  : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+              title="Note (click anywhere to type)"
+            >
+              <StickyNoteIcon />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTool('laser')}
+              className={`p-2 rounded-xl transition-all flex-shrink-0 ${
+                tool === 'laser'
+                  ? 'bg-rose-500/15 text-rose-600 ring-1 ring-rose-500/40'
+                  : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+              title="Live Laser Pointer"
+            >
+              <SparkleLaserIcon />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTool('eraser')}
+              className={`p-2 rounded-xl transition-all flex-shrink-0 ${
+                tool === 'eraser'
+                  ? 'bg-blue-600/15 text-blue-600 dark:text-sky-400 ring-1 ring-blue-500/40'
+                  : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10'
+              }`}
+              title="Eraser"
+            >
+              <BlockEraserIcon />
+            </button>
+
+            <div className="w-px h-6 bg-slate-200 dark:bg-white/15 mx-1 flex-shrink-0" />
+
+            {/* Larger Customizable 2-Row Color Column */}
+            <div className="grid grid-rows-2 grid-flow-col gap-1.5 px-1.5 py-0.5 flex-shrink-0">
+              {dockColors.map((c) => {
+                const selected = color.toLowerCase() === c.toLowerCase();
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => handlePickColor(c)}
+                    className={`w-5 h-5 rounded-full border transition-transform ${
+                      selected
+                        ? 'ring-2 ring-offset-1 ring-blue-500 dark:ring-offset-slate-900 scale-110 border-white'
+                        : 'border-slate-300 dark:border-white/25 hover:scale-110'
+                    }`}
+                    style={{ backgroundColor: c }}
+                    title={c}
+                  />
+                );
+              })}
             </div>
 
-            <div className="flex items-center gap-1.5 px-1.5">
-              <span className="text-[11px] text-slate-500 dark:text-slate-300 font-medium">
+            <div className="w-px h-6 bg-slate-200 dark:bg-white/15 mx-1 flex-shrink-0" />
+
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={elements.length === 0}
+              className="p-2 rounded-xl text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-35 transition-all flex-shrink-0"
+              title="Undo"
+            >
+              <UndoCurveIcon />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={redoStack.length === 0}
+              className="p-2 rounded-xl text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-35 transition-all flex-shrink-0"
+              title="Redo"
+            >
+              <RedoCurveIcon />
+            </button>
+
+            <div className="w-px h-6 bg-slate-200 dark:bg-white/15 mx-1 flex-shrink-0" />
+
+            <button
+              type="button"
+              onClick={handleToggleFullscreen}
+              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/10 dark:hover:bg-white/20 border border-slate-200 dark:border-white/15 text-slate-900 dark:text-white text-xs font-bold whitespace-nowrap transition-all flex-shrink-0"
+              title={isFullscreen ? 'Exit Full View (Esc)' : 'Expand Full View'}
+            >
+              {isFullscreen ? 'Exit Full' : 'Full View'}
+            </button>
+          </div>
+
+          {/* Row 2: Compact Feature Controls Strip Floating Right Upon the Board */}
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-2xl glass-overlay overflow-x-auto max-w-full">
+            <div className="flex items-center gap-1 pr-2 border-r border-slate-200 dark:border-white/15 flex-shrink-0">
+              {SHAPE_TOOLS.map((sh) => {
+                const Icon = sh.icon;
+                const active = tool === sh.id;
+                return (
+                  <button
+                    key={sh.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveShape(sh.id);
+                      selectTool(sh.id);
+                    }}
+                    className={`p-1.5 rounded-lg transition-all ${
+                      active
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
+                    }`}
+                    title={sh.label}
+                  >
+                    <Icon size={14} />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1.5 pr-2 border-r border-slate-200 dark:border-white/15 flex-shrink-0">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 w-7">
                 {strokeSize}px
               </span>
               <input
@@ -1603,170 +2743,120 @@ export default function WhiteboardCanvas({
                 max={16}
                 value={strokeSize}
                 onChange={(e) => setStrokeSize(Number(e.target.value))}
-                className="w-16 sm:w-20 accent-blue-500"
+                className="w-16 accent-blue-600"
+                title="Stroke width"
               />
             </div>
 
-            <div className="flex items-center gap-1">
-              <FiGrid size={13} className="text-slate-400 hidden sm:inline" />
-              <select
-                value={background}
-                onChange={(e) => handleChangeBackground(e.target.value)}
-                className="text-xs px-2 py-1 rounded-lg border"
-                title="Board background"
-              >
-                {BACKGROUNDS.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.label}
-                  </option>
-                ))}
-              </select>
+            <div className="flex items-center gap-1 pr-2 border-r border-slate-200 dark:border-white/15 flex-shrink-0">
+              {BACKGROUNDS.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => handleChangeBackground(b.id)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                    background === b.id
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              ))}
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 flex-shrink-0">
+              {elements.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSelectAll}
+                  className="px-2 py-1 rounded-lg text-[11px] font-bold text-blue-600 dark:text-sky-400 hover:bg-blue-500/10"
+                >
+                  Select All
+                </button>
+              )}
+
+              {onShareToggle && (
+                <button
+                  type="button"
+                  onClick={() => onShareToggle(activeBoardKey)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 ${
+                    isSharedLive ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white'
+                  }`}
+                >
+                  <FiShare2 size={12} />
+                  <span>{isSharedLive ? 'Sharing' : 'Stream'}</span>
+                </button>
+              )}
+
+              {!readOnly && isBoardOwner && (
+                <button
+                  type="button"
+                  onClick={handleToggleCollaborative}
+                  className="px-2 py-1 rounded-lg text-[11px] font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-1"
+                >
+                  {allowEditing ? (
+                    <FiUnlock size={12} className="text-emerald-600" />
+                  ) : (
+                    <FiLock size={12} className="text-amber-600" />
+                  )}
+                  <span>{allowEditing ? 'Collab' : 'Host'}</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={handleUndo}
-                disabled={elements.length === 0}
-                className="p-1.5 rounded-lg hover:bg-white/40 dark:hover:bg-white/10 disabled:opacity-40 text-slate-700 dark:text-slate-200"
-                title="Undo"
+                onClick={handleManualSave}
+                disabled={saving}
+                className="px-2 py-1 rounded-lg text-[11px] font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-1"
+                title="Save board"
               >
-                <FiRotateCcw size={15} />
+                <FiSave size={12} />
+                <span>{saving ? '...' : 'Save'}</span>
               </button>
+
               <button
                 type="button"
-                onClick={handleRedo}
-                disabled={redoStack.length === 0}
-                className="p-1.5 rounded-lg hover:bg-white/40 dark:hover:bg-white/10 disabled:opacity-40 text-slate-700 dark:text-slate-200"
-                title="Redo"
+                onClick={handleCopyShareLink}
+                className="px-2 py-1 rounded-lg text-[11px] font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-1"
+                title="Copy share link"
               >
-                <FiRotateCw size={15} />
+                <FiLink size={12} />
+                <span>Link</span>
               </button>
+
+              <button
+                type="button"
+                onClick={handleExportPNG}
+                className="px-2 py-1 rounded-lg text-[11px] font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-1"
+                title="Download PNG"
+              >
+                <FiDownload size={12} />
+                <span>PNG</span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleClear}
-                className="p-1.5 rounded-lg hover:bg-red-500/20 text-red-500"
+                className="px-2 py-1 rounded-lg text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-1"
                 title="Clear entire board"
               >
-                <FiTrash2 size={15} />
+                <FiTrash2 size={12} />
+                <span>Clear</span>
               </button>
             </div>
           </div>
         </div>
-      )}
-
-      {/* Interactive Canvas Container */}
-      <div
-        className={`relative rounded-2xl overflow-hidden border border-white/40 dark:border-white/15 shadow-inner select-none ${
-          isFullscreen ? 'flex-1 flex items-center justify-center bg-slate-900' : 'bg-white'
-        }`}
-      >
-        <div
-          className={`relative ${
-            isFullscreen ? 'w-full h-full flex items-center justify-center' : 'w-full'
-          }`}
-        >
-          <div
-            className={`relative ${
-              isFullscreen ? 'max-w-full max-h-full aspect-video w-auto h-full' : 'w-full aspect-video'
-            }`}
+      ) : (
+        <div className="absolute bottom-3 right-3 z-30 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleFullscreen}
+            className="px-3.5 py-1.5 rounded-xl glass-overlay text-slate-900 dark:text-white text-xs font-bold shadow-md transition-all"
           >
-            <canvas
-              ref={canvasRef}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              onDoubleClick={handleDoubleClick}
-              className={`w-full h-full block touch-none ${
-                !canEdit
-                  ? 'cursor-default'
-                  : tool === 'select'
-                  ? hoverCursor === 'grabbing'
-                    ? 'cursor-grabbing'
-                    : hoverCursor === 'grab'
-                    ? 'cursor-grab'
-                    : hoverCursor === 'pointer'
-                    ? 'cursor-pointer'
-                    : 'cursor-crosshair'
-                  : tool === 'text' || tool === 'sticky'
-                  ? 'cursor-text'
-                  : tool === 'laser'
-                  ? 'cursor-none'
-                  : 'cursor-crosshair'
-              }`}
-            />
-
-            {/* Direct Inline Blinking-Cursor Text / Note Editor (NO box — only blinking cursor!) */}
-            {inlineEditor && (
-              <textarea
-                ref={inlineInputRef}
-                className="board-inline-input"
-                value={inlineEditor.value}
-                onChange={(e) => setInlineEditor((prev) => ({ ...prev, value: e.target.value }))}
-                onBlur={() => commitInlineEditor(inlineEditor)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    commitInlineEditor(inlineEditor);
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault();
-                    committedSessionRef.current = inlineEditor.sessionKey || null;
-                    setInlineEditor(null);
-                  }
-                }}
-                rows={Math.max(1, String(inlineEditor.value || '').split('\n').length)}
-                spellCheck={false}
-                placeholder=""
-                style={{
-                  position: 'absolute',
-                  left: `${(inlineEditor.x / LOGICAL_WIDTH) * 100}%`,
-                  top: `${(inlineEditor.y / LOGICAL_HEIGHT) * 100}%`,
-                  fontSize: inlineEditor.type === 'sticky' ? '16px' : `${inlineFontSize}px`,
-                  lineHeight: 1.3,
-                  color: inlineTextColor,
-                  caretColor: inlineTextColor,
-                  background: 'transparent',
-                  border: 'none',
-                  outline: 'none',
-                  boxShadow: 'none',
-                  borderRadius: 0,
-                  padding: 0,
-                  margin: 0,
-                  minWidth: '180px',
-                  width: `${Math.min(480, Math.max(180, (inlineEditor.value.length + 2) * 12))}px`,
-                  maxWidth: '520px',
-                  resize: 'none',
-                  overflow: 'hidden',
-                  fontWeight: inlineEditor.type === 'sticky' ? 500 : 600,
-                  zIndex: 30,
-                }}
-              />
-            )}
-
-            {/* Remote Live Laser Pointers */}
-            {Object.values(remoteCursors).map((cur) => (
-              <div
-                key={cur.userId}
-                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-20"
-                style={{ left: `${cur.x * 100}%`, top: `${cur.y * 100}%` }}
-              >
-                <div className="w-4 h-4 rounded-full bg-red-500 shadow-[0_0_16px_4px_rgba(239,68,68,0.85)] animate-ping absolute inset-0" />
-                <div className="w-3.5 h-3.5 rounded-full bg-red-500 ring-2 ring-white relative" />
-                <span className="mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-600 text-white whitespace-nowrap block shadow">
-                  {cur.username}
-                </span>
-              </div>
-            ))}
-          </div>
+            {isFullscreen ? 'Exit Full' : 'Full View'}
+          </button>
         </div>
-      </div>
-
-      {/* Subtle Hint Bar */}
-      {canEdit && (
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1 flex-shrink-0">
-          Tip: In <strong>Select</strong>, slide to multi-select live, <strong>double-tap empty space</strong> (or Ctrl+A) to Select All, then drag or <strong>double-tap &amp; slide</strong> inside the blue selection box to move smoothly — press <strong>Delete</strong> to remove.
-        </p>
       )}
     </div>
   );

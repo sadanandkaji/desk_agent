@@ -14,6 +14,8 @@ router.use(verifyToken);
 // POST /api/calls/initiate (+ alias POST /api/calls)
 const initiateHandler = asyncHandler(async (req, res) => {
   const mediaType = req.body.mediaType === 'audio' ? 'audio' : 'video';
+  const boardId = req.body.boardId || null;
+  const boardTitle = req.body.boardTitle || null;
   const data = await callService.initiateCall(req.user.id, req.body);
 
   const io = req.app.get('io');
@@ -26,10 +28,12 @@ const initiateHandler = asyncHandler(async (req, res) => {
       callerUsername: req.user.username,
       type: data.type,
       mediaType,
+      boardId,
+      boardTitle,
     });
   }
 
-  return sendSuccess(res, { ...data, mediaType }, 'Call initiated. Waiting for recipient response.', 201);
+  return sendSuccess(res, { ...data, mediaType, boardId, boardTitle }, 'Call initiated. Waiting for recipient response.', 201);
 });
 router.post('/initiate', initiateHandler);
 router.post('/', initiateHandler);

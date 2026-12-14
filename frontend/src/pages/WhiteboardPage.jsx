@@ -95,37 +95,12 @@ export default function WhiteboardPage() {
       : false;
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <span className="p-2 rounded-2xl bg-gradient-to-br from-sky-500 to-purple-600 text-white shadow-md">
-              <FiEdit3 size={20} />
-            </span>
-            <span>Interactive Teaching Board</span>
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Draw, write explanations, add shapes &amp; sticky notes, point with the laser, and share live
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleCreateBoard}
-          disabled={creating}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-sky-500 via-blue-600 to-purple-600 text-white font-bold text-sm glass-droplet-btn w-fit"
-        >
-          <FiPlus size={18} />
-          <span>{creating ? 'Creating...' : 'New Board'}</span>
-        </button>
-      </div>
-
-      {/* Saved Boards Strip */}
-      {boards.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1 flex-shrink-0 mr-1">
-            <FiFolder size={14} /> Boards:
+    <div className="w-full h-full flex flex-col gap-2 min-h-0">
+      {/* Compact Boards Switcher Strip */}
+      <div className="flex items-center justify-between gap-2 flex-shrink-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 flex-1">
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1 flex-shrink-0">
+            <FiFolder size={13} /> Boards:
           </span>
           {boards.map((b) => {
             const active = selectedBoardId === b.boardId;
@@ -137,50 +112,65 @@ export default function WhiteboardPage() {
                   setSelectedBoardId(b.boardId);
                   navigate(`/board/${b.boardId}`);
                 }}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap transition-all ${
                   active
-                    ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md'
-                    : 'glass-pill text-slate-700 dark:text-slate-200 hover:scale-[1.02]'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm border border-slate-200 dark:border-white/20'
+                    : 'glass-overlay text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800'
                 }`}
               >
-                <span className="max-w-[160px] truncate">{b.title}</span>
+                <span className="max-w-[150px] truncate">{b.title}</span>
                 {isOwner && (
                   <button
                     type="button"
                     onClick={(e) => handleDeleteBoard(b.boardId, e)}
-                    className={`p-0.5 rounded-full hover:bg-black/20 ${
-                      active ? 'text-white/80 hover:text-white' : 'text-slate-400 hover:text-red-500'
-                    }`}
+                    className="p-0.5 rounded-full text-slate-400 hover:text-rose-500 hover:bg-rose-500/10"
                     title="Delete board"
                   >
-                    <FiTrash2 size={12} />
+                    <FiTrash2 size={11} />
                   </button>
                 )}
               </div>
             );
           })}
         </div>
-      )}
 
-      {/* Active Interactive Canvas */}
-      {loading && !selectedBoardId ? (
-        <div className="glass-panel rounded-3xl p-12 text-center text-slate-500 dark:text-slate-400">
-          Loading teaching board...
-        </div>
-      ) : selectedBoardId ? (
-        <WhiteboardCanvas key={selectedBoardId} boardId={selectedBoardId} readOnly={isReadOnly} />
-      ) : (
-        <div className="glass-panel rounded-3xl p-12 text-center space-y-4">
-          <p className="text-slate-600 dark:text-slate-300">No board selected yet.</p>
-          <button
-            type="button"
-            onClick={handleCreateBoard}
-            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold text-sm glass-droplet-btn"
-          >
-            Create Your First Teaching Board
-          </button>
-        </div>
-      )}
+        <button
+          type="button"
+          onClick={handleCreateBoard}
+          disabled={creating}
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1 rounded-full glass-overlay text-slate-900 dark:text-white font-semibold text-xs flex-shrink-0 transition-all hover:scale-[1.02]"
+        >
+          <FiPlus size={14} />
+          <span>{creating ? 'Creating...' : 'New Board'}</span>
+        </button>
+      </div>
+
+      {/* Full-Width & Full-Height Infinite Interactive Canvas */}
+      <div className="flex-1 min-h-0 w-full">
+        {loading && !selectedBoardId ? (
+          <div className="w-full h-full glass-overlay rounded-3xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-medium">
+            Loading infinite Desk board...
+          </div>
+        ) : selectedBoardId ? (
+          <WhiteboardCanvas
+            key={selectedBoardId}
+            boardId={selectedBoardId}
+            readOnly={isReadOnly}
+            fullViewport
+          />
+        ) : (
+          <div className="w-full h-full glass-overlay rounded-3xl flex flex-col items-center justify-center gap-4">
+            <p className="text-slate-700 dark:text-slate-200 font-medium">No board selected yet.</p>
+            <button
+              type="button"
+              onClick={handleCreateBoard}
+              className="px-5 py-2.5 rounded-full bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold text-sm glass-droplet-btn"
+            >
+              Create Your First Board
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

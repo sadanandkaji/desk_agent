@@ -10,16 +10,17 @@
 
 :root {
   --glass-canvas: #eaf1fb;
-  --glass-panel-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.44));
-  --glass-card-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.76), rgba(248, 250, 252, 0.50));
-  --glass-subtle-bg: rgba(255, 255, 255, 0.52);
-  --glass-hover-bg: rgba(255, 255, 255, 0.82);
-  --glass-border: rgba(255, 255, 255, 0.72);
-  --glass-border-subtle: rgba(148, 163, 184, 0.28);
-  --glass-rim: inset 0 1.5px 1px rgba(255, 255, 255, 0.92), inset 0 -1px 1px rgba(148, 163, 184, 0.14);
-  --glass-shadow: 0 14px 40px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.04);
-  --glass-shadow-hover: 0 20px 48px rgba(37, 99, 235, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06);
-  --glass-input-bg: rgba(255, 255, 255, 0.65);
+  --glass-panel-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.90), rgba(248, 250, 252, 0.84));
+  --glass-overlay-bg: rgba(255, 255, 255, 0.94);
+  --glass-card-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 252, 0.86));
+  --glass-subtle-bg: rgba(255, 255, 255, 0.84);
+  --glass-hover-bg: rgba(255, 255, 255, 0.96);
+  --glass-border: rgba(203, 213, 225, 0.75);
+  --glass-border-subtle: rgba(148, 163, 184, 0.38);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(148, 163, 184, 0.16);
+  --glass-shadow: 0 12px 34px rgba(15, 23, 42, 0.10), 0 2px 8px rgba(15, 23, 42, 0.05);
+  --glass-shadow-hover: 0 18px 42px rgba(37, 99, 235, 0.16), 0 4px 12px rgba(15, 23, 42, 0.08);
+  --glass-input-bg: rgba(255, 255, 255, 0.92);
   --text-primary: #0f172a;
   --text-secondary: #334155;
   --text-muted: #64748b;
@@ -29,16 +30,17 @@
 html.dark,
 html[data-theme='dark'] {
   --glass-canvas: #070b17;
-  --glass-panel-bg: linear-gradient(145deg, rgba(30, 41, 59, 0.56), rgba(15, 23, 42, 0.36));
-  --glass-card-bg: linear-gradient(145deg, rgba(30, 41, 59, 0.52), rgba(15, 23, 42, 0.32));
-  --glass-subtle-bg: rgba(255, 255, 255, 0.06);
-  --glass-hover-bg: rgba(255, 255, 255, 0.11);
+  --glass-panel-bg: linear-gradient(145deg, rgba(15, 23, 42, 0.90), rgba(15, 23, 42, 0.82));
+  --glass-overlay-bg: rgba(15, 23, 42, 0.94);
+  --glass-card-bg: linear-gradient(145deg, rgba(30, 41, 59, 0.88), rgba(15, 23, 42, 0.82));
+  --glass-subtle-bg: rgba(30, 41, 59, 0.78);
+  --glass-hover-bg: rgba(51, 65, 85, 0.88);
   --glass-border: rgba(255, 255, 255, 0.16);
-  --glass-border-subtle: rgba(255, 255, 255, 0.11);
-  --glass-rim: inset 0 1px 1px rgba(255, 255, 255, 0.24), inset 0 -1px 1px rgba(0, 0, 0, 0.25);
-  --glass-shadow: 0 18px 46px rgba(2, 6, 23, 0.50), 0 2px 10px rgba(2, 6, 23, 0.30);
-  --glass-shadow-hover: 0 24px 56px rgba(59, 130, 246, 0.22), 0 6px 18px rgba(2, 6, 23, 0.45);
-  --glass-input-bg: rgba(15, 23, 42, 0.45);
+  --glass-border-subtle: rgba(255, 255, 255, 0.13);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.30);
+  --glass-shadow: 0 16px 42px rgba(2, 6, 23, 0.55), 0 2px 10px rgba(2, 6, 23, 0.35);
+  --glass-shadow-hover: 0 22px 52px rgba(59, 130, 246, 0.24), 0 6px 18px rgba(2, 6, 23, 0.48);
+  --glass-input-bg: rgba(15, 23, 42, 0.85);
   --text-primary: #f8fafc;
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
@@ -190,6 +192,13 @@ html[data-theme='light'] .droplet-backdrop {
   box-shadow: var(--glass-shadow), var(--glass-rim);
 }
 
+.glass-overlay {
+  background: var(--glass-overlay-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14), var(--glass-rim);
+  contain: layout style;
+}
+
 .glass-card {
   background: var(--glass-card-bg);
   backdrop-filter: blur(10px) saturate(150%);
@@ -299,7 +308,7 @@ html[data-theme='light'] .droplet-backdrop {
 }
 
 /* Form inputs & selects get crisp droplet glass wells (no double-blur readback) */
-input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not(.board-inline-input),
 select,
 textarea:not(.board-inline-input) {
   background: var(--glass-input-bg) !important;
@@ -307,7 +316,7 @@ textarea:not(.board-inline-input) {
   box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
-input:not([type='checkbox']):not([type='radio']):focus,
+input:not([type='checkbox']):not([type='radio']):not(.board-inline-input):focus,
 select:focus,
 textarea:not(.board-inline-input):focus {
   outline: none;
@@ -315,8 +324,8 @@ textarea:not(.board-inline-input):focus {
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22), inset 0 1px 2px rgba(15, 23, 42, 0.06) !important;
 }
 
-textarea.board-inline-input,
-textarea.board-inline-input:focus {
+.board-inline-input,
+.board-inline-input:focus {
   outline: none !important;
   border: none !important;
   box-shadow: none !important;

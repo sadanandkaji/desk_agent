@@ -129,6 +129,9 @@ const initSocket = (io) => {
         callerId: userId,
         callerName: data.callerName || socket.user.username,
         type: data.callType || 'one-to-one',
+        mediaType: data.mediaType || 'video',
+        boardId: data.boardId || null,
+        boardTitle: data.boardTitle || null,
         offer: data.offer || null,
       });
     });
@@ -322,6 +325,27 @@ const initSocket = (io) => {
       socket.to(`board:${boardId}`).emit('board:element:add', {
         boardId,
         element,
+        userId,
+      });
+    });
+
+    socket.on('board:element:live', ({ boardId, element } = {}) => {
+      if (!boardId) return;
+      socket.to(`board:${boardId}`).emit('board:element:live', {
+        boardId,
+        element: element || null,
+        userId,
+        username: socket.user.username,
+      });
+    });
+
+    socket.on('board:drag:live', ({ boardId, selectedIds, dx, dy } = {}) => {
+      if (!boardId) return;
+      socket.to(`board:${boardId}`).emit('board:drag:live', {
+        boardId,
+        selectedIds: Array.isArray(selectedIds) ? selectedIds : [],
+        dx: Number(dx) || 0,
+        dy: Number(dy) || 0,
         userId,
       });
     });
