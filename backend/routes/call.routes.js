@@ -1,134 +1,170 @@
 const express = require('express');
 const router = express.Router();
 
-/**
- * @route   POST /api/calls/initiate
- * @desc    Initiate a video call
- * @access  Private
- */
-router.post('/initiate', (req, res) => {
-  res.json({
-    message: 'Initiate call - To be implemented',
-    expected_body: {
-      recipientId: 'user_456',
-      callType: 'one-to-one'
+const callService = require('../services/call.service');
+const { verifyToken } = require('../middleware/auth.middleware');
+const { asyncHandler } = require('../middleware/errorHandler.middleware');
+const { sendSuccess, sendPaginated } = require('../utils/response');
+
+// All call routes require authentication
+router.use(verifyToken);
+
+// Static routes MUST be registered before /:callId
+
+// POST /api/calls/initiate (+ alias POST /api/calls)
+const initiateHandler = asyncHandler(async (req, res) => {
+  const data = await callService.initiateCall(req.user.id, req.body);
+
+  const io = req.app.get('io');
+  if (io && data.recipientId) {
+    io.to(`user:${data.recipientId}`).emit('call:incoming', {
+      callId: data.callId,
+      id: data.id,
+      callerId: req.user.id,
+      callerName: req.user.displayName,
+      callerUsername: req.user.username,
+      type: data.type,
+    });
+  }
+
+  return sendSuccess(res, data, 'Call initiated. Waiting for recipient response.', 201);
+});
+router.post('/initiate', initiateHandler);
+router.post('/', initiateHandler);
+
+// POST /api/calls/group/create
+router.post(
+  '/group/create',
+  asyncHandler(async (req, res) => {
+    const data = await callService.createGroupCall(req.user.id, req.body);
+
+    const io = req.app.get('io');
+    if (io && Array.isArray(data.participants)) {
+      data.participants
+        .filter((p) => p.userId !== req.user.id)
+        .forEach((p) => {
+          io.to(`user:${p.userId}`).emit('call:incoming', {
+            callId: data.callId,
+            id: data.id,
+            title: data.title,
+            callerId: req.user.id,
+            callerName: req.user.displayName,
+            type: 'group',
+          });
+        });
     }
-  });
-});
 
-/**
- * @route   POST /api/calls/:callId/accept
- * @desc    Accept an incoming call
- * @access  Private
- */
-router.post('/:callId/accept', (req, res) => {
-  res.json({
-    message: 'Accept call - To be implemented',
-    callId: req.params.callId
-  });
-});
+    return sendSuccess(res, data, 'Group call created', 201);
+  })
+);
 
-/**
- * @route   POST /api/calls/:callId/reject
- * @desc    Reject an incoming call
- * @access  Private
- */
-router.post('/:callId/reject', (req, res) => {
-  res.json({
-    message: 'Reject call - To be implemented',
-    callId: req.params.callId
-  });
-});
+// GET /api/calls/history
+router.get(
+  '/history',
+  asyncHandler(async (req, res) => {
+    const { calls, pagination } = await callService.getCallHistory(req.user.id, req.query);
+    return sendPaginated(res, calls, pagination, 'Call history retrieved');
+  })
+);
 
-/**
- * @route   POST /api/calls/:callId/end
- * @desc    End an active call
- * @access  Private
- */
-router.post('/:callId/end', (req, res) => {
-  res.json({
-    message: 'End call - To be implemented',
-    callId: req.params.callId
-  });
-});
+// GET /api/calls/recordings
+router.get(
+  '/recordings',
+  asyncHandler(async (req, res) => {
+    const { recordings, pagination } = await callService.getRecordings(req.user.id, req.query);
+    return sendPaginated(res, recordings, pagination, 'Call recordings retrieved');
+  })
+);
 
-/**
- * @route   GET /api/calls/:callId
- * @desc    Get call details
- * @access  Private
- */
-router.get('/:callId', (req, res) => {
-  res.json({
-    message: 'Get call details - To be implemented',
-    callId: req.params.callId
-  });
-});
+// Parameterized routes
 
-/**
- * @route   GET /api/calls/history
- * @desc    Get call history
- * @access  Private
- */
-router.get('/history', (req, res) => {
-  res.json({
-    message: 'Get call history - To be implemented',
-    filters: {
-      startDate: req.query.startDate,
-      endDate: req.query.endDate,
-      status: req.query.status
+// GET /api/calls/:callId
+router.get(
+  '/:callId',
+  asyncHandler(async (req, res) => {
+    const data = await callService.getCallDetails(req.params.callId, req.user.id);
+    return sendSuccess(res, data, 'Call details retrieved');
+  })
+);
+
+// POST /api/calls/:callId/accept (+ alias /answer)
+const acceptHandler = asyncHandler(async (req, res) => {
+  const data = await callService.acceptCall(req.params.callId, req.user.id);
+  const io = req.app.get('io');
+  if (io) {
+    io.to(`user:${data.initiatorId}`).emit('call:accepted', {
+      callId: data.callId,
+      recipientId: req.user.id,
+    });
+  }
+  return sendSuccess(res, data, 'Call accepted');
+});
+router.post('/:callId/accept', acceptHandler);
+router.post('/:callId/answer', acceptHandler);
+
+// POST /api/calls/:callId/reject
+router.post(
+  '/:callId/reject',
+  asyncHandler(async (req, res) => {
+    const data = await callService.rejectCall(req.params.callId, req.user.id, req.body);
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`user:${data.initiatorId}`).emit('call:rejected', {
+        callId: data.callId,
+        reason: data.reason,
+      });
     }
-  });
-});
+    return sendSuccess(res, data, 'Call rejected');
+  })
+);
 
-/**
- * @route   POST /api/calls/:callId/record
- * @desc    Start recording a call
- * @access  Private
- */
-router.post('/:callId/record', (req, res) => {
-  res.json({
-    message: 'Start recording - To be implemented',
-    callId: req.params.callId
-  });
-});
-
-/**
- * @route   POST /api/calls/:callId/stop-record
- * @desc    Stop recording a call
- * @access  Private
- */
-router.post('/:callId/stop-record', (req, res) => {
-  res.json({
-    message: 'Stop recording - To be implemented',
-    callId: req.params.callId
-  });
-});
-
-/**
- * @route   POST /api/calls/:callId/quality-report
- * @desc    Submit call quality report
- * @access  Private
- */
-router.post('/:callId/quality-report', (req, res) => {
-  res.json({
-    message: 'Submit quality report - To be implemented',
-    callId: req.params.callId
-  });
-});
-
-/**
- * @route   POST /api/calls/group/create
- * @desc    Create group call
- * @access  Private
- */
-router.post('/group/create', (req, res) => {
-  res.json({
-    message: 'Create group call - To be implemented',
-    expected_body: {
-      participants: ['user_1', 'user_2', 'user_3'],
-      title: 'Team Meeting'
+// POST /api/calls/:callId/end
+router.post(
+  '/:callId/end',
+  asyncHandler(async (req, res) => {
+    const data = await callService.endCall(req.params.callId, req.user.id, req.body);
+    const io = req.app.get('io');
+    if (io) {
+      const otherId = data.initiatorId === req.user.id ? data.recipientId : data.initiatorId;
+      if (otherId) {
+        io.to(`user:${otherId}`).emit('call:ended', {
+          callId: data.callId,
+          duration: data.duration,
+        });
+      }
+      io.to(`call:${data.callId}`).emit('call:ended', {
+        callId: data.callId,
+        duration: data.duration,
+      });
     }
-  });
+    return sendSuccess(res, data, 'Call ended successfully');
+  })
+);
+
+// POST /api/calls/:callId/record
+router.post(
+  '/:callId/record',
+  asyncHandler(async (req, res) => {
+    const data = await callService.startRecording(req.params.callId, req.user.id);
+    return sendSuccess(res, data, 'Recording started');
+  })
+);
+
+// POST /api/calls/:callId/stop-record (+ alias /stop-recording)
+const stopRecordHandler = asyncHandler(async (req, res) => {
+  const data = await callService.stopRecording(req.params.callId, req.user.id);
+  return sendSuccess(res, data, 'Recording stopped and processing');
 });
+router.post('/:callId/stop-record', stopRecordHandler);
+router.post('/:callId/stop-recording', stopRecordHandler);
+
+// POST /api/calls/:callId/quality-report
+router.post(
+  '/:callId/quality-report',
+  asyncHandler(async (req, res) => {
+    const data = await callService.submitQualityReport(req.params.callId, req.user.id, req.body);
+    return sendSuccess(res, data, 'Quality report submitted');
+  })
+);
 
 module.exports = router;

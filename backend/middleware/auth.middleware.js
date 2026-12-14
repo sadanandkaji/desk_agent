@@ -1,118 +1,203 @@
-const jwt = require('jsonwebtoken');
+const { verifyAccessToken } = require('../utils/jwt');
+const { prisma } = require('../config/prisma');
 
-/**
- * Verify JWT Token Middleware
- */
-const verifyToken = (req, res, next) => {
+const TIER_HIERARCHY = {
+  free: 0,
+  premium: 1,
+  streamer: 2,
+  enterprise: 3,
+};
+
+const extractBearerToken = (req) => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  return header.slice(7).trim();
+};
+
+const verifyToken = async (req, res, next) => {
   try {
-    const token = req.headers.authorization?.split(' ')[1];
+    const token = extractBearerToken(req);
 
     if (!token) {
       return res.status(401).json({
         success: false,
-        message: 'No token provided',
-        code: 'AUTH_001'
+        message: 'No authentication token provided',
+        code: 'AUTH_006',
+        statusCode: 401,
+        timestamp: new Date().toISOString(),
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
-    next();
+    const decoded = verifyAccessToken(token);
+    if (decoded.type === '2fa_pending' || decoded.type === 'refresh') {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid access token type',
+        code: 'AUTH_006',
+        statusCode: 401,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    // Verify user still exists and is active
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: {
+        id: true,
+        email: true,
+        username: true,
+        displayName: true,
+        tier: true,
+        role: true,
+        status: true,
+        isDeleted: true,
+        emailVerified: true,
+      },
+    });
+
+    if (!user || user.isDeleted || user.status === 'DELETED') {
+      return res.status(401).json({
+        success: false,
+        message: 'User account no longer exists',
+        code: 'USER_004',
+        statusCode: 401,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    if (user.status === 'SUSPENDED') {
+      return res.status(403).json({
+        success: false,
+        message: 'Account has been suspended',
+        code: 'AUTH_004',
+        statusCode: 403,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    req.user = {
+      id: user.id,
+      userId: user.id,
+      email: user.email,
+      username: user.username,
+      displayName: user.displayName,
+      tier: user.tier.toLowerCase(),
+      role: user.role.toLowerCase(),
+      emailVerified: user.emailVerified,
+    };
+
+    // Update lastActive asynchronously (non-blocking)
+    prisma.user
+      .update({
+        where: { id: user.id },
+        data: { lastActive: new Date() },
+      })
+      .catch(() => {});
+
+    return next();
   } catch (error) {
     if (error.name === 'TokenExpiredError') {
       return res.status(401).json({
         success: false,
         message: 'Token expired',
-        code: 'AUTH_005'
+        code: 'AUTH_005',
+        statusCode: 401,
+        timestamp: new Date().toISOString(),
       });
+    }
+
+    if (error.name === 'PrismaClientInitializationError') {
+      return next(error);
     }
 
     return res.status(401).json({
       success: false,
       message: 'Invalid token',
-      code: 'AUTH_006'
+      code: 'AUTH_006',
+      statusCode: 401,
+      timestamp: new Date().toISOString(),
     });
   }
 };
 
-/**
- * Optional Token Verification
- */
-const optionalAuth = (req, res, next) => {
+const optionalAuth = async (req, res, next) => {
   try {
-    const token = req.headers.authorization?.split(' ')[1];
-    
+    const token = extractBearerToken(req);
     if (token) {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      req.user = decoded;
+      const decoded = verifyAccessToken(token);
+      if (decoded.userId && !decoded.type) {
+        req.user = {
+          id: decoded.userId,
+          userId: decoded.userId,
+          email: decoded.email,
+          username: decoded.username,
+          tier: (decoded.tier || 'free').toLowerCase(),
+          role: (decoded.role || 'user').toLowerCase(),
+        };
+      }
     }
-
-    next();
-  } catch (error) {
-    next();
+  } catch {
+    // ignore invalid optional token
   }
+  return next();
 };
 
-/**
- * Check User Role
- */
-const checkRole = (allowedRoles) => {
-  return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Unauthorized',
-        code: 'AUTH_002'
-      });
-    }
+const checkRole = (allowedRoles = []) => (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      success: false,
+      message: 'Unauthorized',
+      code: 'AUTH_001',
+      statusCode: 401,
+      timestamp: new Date().toISOString(),
+    });
+  }
 
-    if (!allowedRoles.includes(req.user.role)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Insufficient permissions',
-        code: 'AUTH_003'
-      });
-    }
+  const normalized = allowedRoles.map((r) => r.toLowerCase());
+  if (!normalized.includes(req.user.role)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Insufficient permissions',
+      code: 'AUTH_009',
+      statusCode: 403,
+      timestamp: new Date().toISOString(),
+    });
+  }
 
-    next();
-  };
+  return next();
 };
 
-/**
- * Check Subscription Tier
- */
-const checkTier = (requiredTier) => {
-  return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Unauthorized',
-        code: 'AUTH_002'
-      });
-    }
+const checkTier = (requiredTier) => (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      success: false,
+      message: 'Unauthorized',
+      code: 'AUTH_001',
+      statusCode: 401,
+      timestamp: new Date().toISOString(),
+    });
+  }
 
-    const tierHierarchy = {
-      free: 0,
-      premium: 1,
-      streamer: 2,
-      enterprise: 3
-    };
+  const userLevel = TIER_HIERARCHY[req.user.tier] ?? 0;
+  const requiredLevel = TIER_HIERARCHY[requiredTier.toLowerCase()] ?? 0;
 
-    if ((tierHierarchy[req.user.tier] || 0) < tierHierarchy[requiredTier]) {
-      return res.status(403).json({
-        success: false,
-        message: 'Subscription tier not supported for this feature',
-        code: 'AUTH_009'
-      });
-    }
+  if (userLevel < requiredLevel && req.user.role !== 'admin') {
+    return res.status(403).json({
+      success: false,
+      message: `Subscription tier "${requiredTier}" or higher is required for this feature`,
+      code: 'AUTH_009',
+      statusCode: 403,
+      timestamp: new Date().toISOString(),
+    });
+  }
 
-    next();
-  };
+  return next();
 };
 
 module.exports = {
   verifyToken,
   optionalAuth,
   checkRole,
-  checkTier
+  checkTier,
+  extractBearerToken,
 };

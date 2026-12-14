@@ -1,134 +1,184 @@
 const express = require('express');
 const router = express.Router();
 
-/**
- * @route   POST /api/messages/send
- * @desc    Send a message
- * @access  Private
- */
-router.post('/send', (req, res) => {
-  res.json({
-    message: 'Send message - To be implemented',
-    expected_body: {
-      recipientId: 'user_456',
-      content: 'Hello!',
-      type: 'text'
+const messageService = require('../services/message.service');
+const { verifyToken } = require('../middleware/auth.middleware');
+const { asyncHandler } = require('../middleware/errorHandler.middleware');
+const { messageFileUpload } = require('../middleware/upload.middleware');
+const { sendSuccess, sendPaginated } = require('../utils/response');
+
+router.use(verifyToken);
+
+// Static routes MUST be registered before /:conversationId
+
+// POST /api/messages/send
+router.post(
+  '/send',
+  asyncHandler(async (req, res) => {
+    const data = await messageService.sendMessage(req.user, req.body);
+    const io = req.app.get('io');
+    if (io) {
+      const { participantIds, ...publicMsg } = data;
+      (participantIds || []).forEach((uid) => {
+        if (uid !== req.user.id) {
+          io.to(`user:${uid}`).emit('message:received', { ...publicMsg, isOwn: false });
+        }
+      });
+      io.to(`conversation:${data.conversationId}`).emit('message:new', publicMsg);
     }
-  });
-});
+    return sendSuccess(res, data, 'Message sent', 201);
+  })
+);
 
-/**
- * @route   GET /api/messages/:conversationId
- * @desc    Get messages from a conversation
- * @access  Private
- */
-router.get('/:conversationId', (req, res) => {
-  res.json({
-    message: 'Get conversation messages - To be implemented',
-    conversationId: req.params.conversationId,
-    filters: {
-      limit: req.query.limit || 50,
-      offset: req.query.offset || 0
+// GET /api/messages/conversations
+router.get(
+  '/conversations',
+  asyncHandler(async (req, res) => {
+    const { conversations, pagination } = await messageService.getConversations(req.user.id, req.query);
+    return sendPaginated(res, conversations, pagination, 'Conversations retrieved');
+  })
+);
+
+// POST /api/messages/conversations/start
+router.post(
+  '/conversations/start',
+  asyncHandler(async (req, res) => {
+    const targetId = req.body.userId || req.body.recipientId;
+    const conv = await messageService.getOrCreateDirectConversation(req.user.id, targetId);
+    const { serializeConversation } = require('../utils/serializers');
+    return sendSuccess(res, serializeConversation(conv, req.user.id, 0), 'Conversation ready', 201);
+  })
+);
+
+// POST /api/messages/group/create (+ alias /conversations/create-group)
+const createGroupHandler = asyncHandler(async (req, res) => {
+  const data = await messageService.createGroupConversation(req.user.id, req.body);
+  return sendSuccess(res, data, 'Group chat created', 201);
+});
+router.post('/group/create', createGroupHandler);
+router.post('/conversations/create-group', createGroupHandler);
+
+// GET /api/messages/search
+router.get(
+  '/search',
+  asyncHandler(async (req, res) => {
+    const messages = await messageService.searchMessages(req.user.id, req.query);
+    return sendSuccess(res, messages, 'Search results');
+  })
+);
+
+// GET /api/messages/conversations/:conversationId
+router.get(
+  '/conversations/:conversationId',
+  asyncHandler(async (req, res) => {
+    const { messages, pagination } = await messageService.getMessages(
+      req.params.conversationId,
+      req.user.id,
+      req.query
+    );
+    return sendPaginated(res, messages, pagination, 'Messages retrieved');
+  })
+);
+
+// POST /api/messages/conversations/:conversationId/read
+router.post(
+  '/conversations/:conversationId/read',
+  asyncHandler(async (req, res) => {
+    const data = await messageService.markConversationAsRead(req.params.conversationId, req.user.id);
+    return sendSuccess(res, data, 'Conversation marked as read');
+  })
+);
+
+// POST /api/messages/:conversationId/typing
+router.post(
+  '/:conversationId/typing',
+  asyncHandler(async (req, res) => {
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`conversation:${req.params.conversationId}`).emit('message:typing', {
+        conversationId: req.params.conversationId,
+        userId: req.user.id,
+        username: req.user.username,
+        isTyping: req.body?.isTyping !== false,
+      });
     }
-  });
-});
+    return sendSuccess(res, null, 'Typing indicator sent');
+  })
+);
 
-/**
- * @route   PUT /api/messages/:messageId
- * @desc    Edit a message
- * @access  Private
- */
-router.put('/:messageId', (req, res) => {
-  res.json({
-    message: 'Edit message - To be implemented',
-    messageId: req.params.messageId
-  });
+// POST /api/messages/:conversationId/upload (+ alias /file)
+const uploadFileHandler = asyncHandler(async (req, res) => {
+  const data = await messageService.uploadFileMessage(req.params.conversationId, req.user, req.file);
+  const io = req.app.get('io');
+  if (io) {
+    io.to(`conversation:${data.conversationId}`).emit('message:new', data);
+  }
+  return sendSuccess(res, data, 'File uploaded and message sent');
 });
+router.post('/:conversationId/upload', messageFileUpload.single('file'), uploadFileHandler);
+router.post('/:conversationId/file', messageFileUpload.single('file'), uploadFileHandler);
 
-/**
- * @route   DELETE /api/messages/:messageId
- * @desc    Delete a message
- * @access  Private
- */
-router.delete('/:messageId', (req, res) => {
-  res.json({
-    message: 'Delete message - To be implemented',
-    messageId: req.params.messageId
-  });
-});
+// PUT /api/messages/:messageId
+router.put(
+  '/:messageId',
+  asyncHandler(async (req, res) => {
+    const data = await messageService.editMessage(req.params.messageId, req.user.id, req.body.content);
+    return sendSuccess(res, data, 'Message updated');
+  })
+);
 
-/**
- * @route   POST /api/messages/:messageId/reaction
- * @desc    Add reaction to message
- * @access  Private
- */
-router.post('/:messageId/reaction', (req, res) => {
-  res.json({
-    message: 'Add reaction - To be implemented',
-    messageId: req.params.messageId
-  });
-});
+// DELETE /api/messages/:messageId
+router.delete(
+  '/:messageId',
+  asyncHandler(async (req, res) => {
+    const data = await messageService.deleteMessage(
+      req.params.messageId,
+      req.user.id,
+      req.user.role === 'admin'
+    );
+    return sendSuccess(res, data, 'Message deleted');
+  })
+);
 
-/**
- * @route   GET /api/messages/conversations
- * @desc    Get all conversations
- * @access  Private
- */
-router.get('/', (req, res) => {
-  res.json({
-    message: 'Get conversations - To be implemented'
-  });
-});
+// POST /api/messages/:messageId/reaction
+router.post(
+  '/:messageId/reaction',
+  asyncHandler(async (req, res) => {
+    const data = await messageService.addReaction(req.params.messageId, req.user.id, req.body.emoji);
+    return sendSuccess(res, data, 'Reaction added');
+  })
+);
 
-/**
- * @route   POST /api/messages/:conversationId/typing
- * @desc    Notify typing
- * @access  Private
- */
-router.post('/:conversationId/typing', (req, res) => {
-  res.json({
-    message: 'Typing notification - To be implemented',
-    conversationId: req.params.conversationId
-  });
-});
+// DELETE /api/messages/:messageId/reaction
+router.delete(
+  '/:messageId/reaction',
+  asyncHandler(async (req, res) => {
+    const emoji = req.query.emoji || req.body?.emoji;
+    const data = await messageService.removeReaction(req.params.messageId, req.user.id, emoji);
+    return sendSuccess(res, data, 'Reaction removed');
+  })
+);
 
-/**
- * @route   POST /api/messages/:messageId/read
- * @desc    Mark message as read
- * @access  Private
- */
-router.post('/:messageId/read', (req, res) => {
-  res.json({
-    message: 'Mark as read - To be implemented',
-    messageId: req.params.messageId
-  });
-});
+// POST /api/messages/:messageId/read
+router.post(
+  '/:messageId/read',
+  asyncHandler(async (req, res) => {
+    const data = await messageService.markMessageRead(req.params.messageId, req.user.id);
+    return sendSuccess(res, data, 'Message marked as read');
+  })
+);
 
-/**
- * @route   POST /api/messages/group/create
- * @desc    Create group chat
- * @access  Private
- */
-router.post('/group/create', (req, res) => {
-  res.json({
-    message: 'Create group chat - To be implemented',
-    expected_body: {
-      members: ['user_1', 'user_2', 'user_3'],
-      groupName: 'Team Chat'
-    }
-  });
-});
-
-/**
- * @route   POST /api/messages/:conversationId/upload
- * @desc    Upload file to message
- * @access  Private
- */
-router.post('/:conversationId/upload', (req, res) => {
-  res.json({
-    message: 'Upload file - To be implemented',
-    conversationId: req.params.conversationId
-  });
-});
+// GET /api/messages/:conversationId  (Spec route - kept LAST so it never shadows static routes)
+router.get(
+  '/:conversationId',
+  asyncHandler(async (req, res) => {
+    const { messages, pagination } = await messageService.getMessages(
+      req.params.conversationId,
+      req.user.id,
+      req.query
+    );
+    return sendPaginated(res, messages, pagination, 'Messages retrieved');
+  })
+);
 
 module.exports = router;

@@ -1,26 +1,21 @@
-FROM node:18-alpine
+FROM node:20-alpine
 
-# Set working directory
+RUN apk add --no-cache openssl
+
 WORKDIR /app
 
-# Copy package files
-COPY package*.json ./
+COPY package.json ./
+COPY prisma ./prisma/
 
-# Install dependencies
-RUN npm install --only=production
+RUN npm install --no-audit --no-fund
 
-# Copy application code
 COPY . .
 
-# Create logs and uploads directories
 RUN mkdir -p logs uploads
 
-# Expose port
 EXPOSE 5000
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:5000/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+  CMD node -e "require('http').get('http://localhost:5000/health', (r) => { if (r.statusCode !== 200) process.exit(1); }).on('error', () => process.exit(1))"
 
-# Start server
-CMD ["npm", "start"]
+CMD ["sh", "-c", "npx prisma db push --skip-generate && npm start"]

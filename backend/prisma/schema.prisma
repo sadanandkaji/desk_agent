@@ -1,0 +1,584 @@
+// VideoStream Pro - Prisma schema (PostgreSQL)
+// Based on specs/08-PRISMA-ORM-SCHEMA.md with the following corrections:
+//  - @@fulltext removed (MySQL-only); search uses ILIKE via `contains` + `mode: insensitive`
+//  - Followers modelled with an explicit `Follow` join table
+//  - Conversation membership modelled with `ConversationParticipant` (unread counts, roles)
+//  - `Session` table added for refresh-token rotation / logout
+//  - `CallParticipant` added for group calls (recipient optional on group calls)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// USERS
+// ============================================================================
+
+model User {
+  id           String @id @default(uuid())
+  email        String @unique
+  username     String @unique @db.VarChar(20)
+  passwordHash String @map("password_hash")
+
+  displayName   String  @map("display_name") @db.VarChar(50)
+  bio           String? @db.Text
+  avatarUrl     String? @map("avatar_url") @db.VarChar(500)
+  coverImageUrl String? @map("cover_image_url") @db.VarChar(500)
+
+  phoneNumber   String? @map("phone_number") @db.VarChar(20)
+  phoneVerified Boolean @default(false) @map("phone_verified")
+  address       String? @db.VarChar(255)
+  country       String? @db.VarChar(100)
+
+  role   Role       @default(USER)
+  tier   Tier       @default(FREE)
+  status UserStatus @default(ACTIVE)
+
+  emailVerified            Boolean   @default(false) @map("email_verified")
+  emailVerificationToken   String?   @map("email_verification_token") @db.VarChar(255)
+  emailVerificationExpires DateTime? @map("email_verification_expires")
+  identityVerified         Boolean   @default(false) @map("identity_verified")
+  streamerBadge            Boolean   @default(false) @map("streamer_badge")
+
+  twoFactorEnabled     Boolean      @default(false) @map("two_factor_enabled")
+  twoFactorMethod      TwoFAMethod? @map("two_factor_method")
+  twoFactorSecret      String?      @map("two_factor_secret") @db.VarChar(255)
+  twoFactorBackupCodes String[]     @map("two_factor_backup_codes")
+  twoFactorCode        String?      @map("two_factor_code") @db.VarChar(255)
+  twoFactorCodeExpires DateTime?    @map("two_factor_code_expires")
+
+  passwordResetToken   String?   @map("password_reset_token") @db.VarChar(255)
+  passwordResetExpires DateTime? @map("password_reset_expires")
+  passwordChangedAt    DateTime? @map("password_changed_at")
+
+  failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
+  lockUntil           DateTime? @map("lock_until")
+
+  language      String                 @default("en") @db.VarChar(10)
+  timezone      String                 @default("UTC") @db.VarChar(50)
+  theme         Theme                  @default(DARK)
+  notifications NotificationPreference @default(ALL)
+
+  profileVisibility      ProfileVisibility @default(PUBLIC) @map("profile_visibility")
+  allowDirectMessages    Boolean           @default(true) @map("allow_direct_messages")
+  showOnlineStatus       Boolean           @default(true) @map("show_online_status")
+  allowCallNotifications Boolean           @default(true) @map("allow_call_notifications")
+  allowAnalyticsTracking Boolean           @default(true) @map("allow_analytics_tracking")
+
+  socialLinks Json @default("{}") @map("social_links")
+
+  totalCalls             Int     @default(0) @map("total_calls")
+  totalStreams           Int     @default(0) @map("total_streams")
+  totalFollowers         Int     @default(0) @map("total_followers")
+  totalFollowing         Int     @default(0) @map("total_following")
+  totalDonationsReceived Decimal @default(0) @map("total_donations_received") @db.Decimal(10, 2)
+  totalHoursStreamed     Decimal @default(0) @map("total_hours_streamed") @db.Decimal(10, 2)
+
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  lastLogin          DateTime? @map("last_login")
+  lastActive         DateTime? @map("last_active")
+  deletedAt          DateTime? @map("deleted_at")
+  deleteScheduledFor DateTime? @map("delete_scheduled_for")
+  isDeleted          Boolean   @default(false) @map("is_deleted")
+
+  initiatedCalls       Call[]                    @relation("InitiatorCalls")
+  receivedCalls        Call[]                    @relation("RecipientCalls")
+  callParticipations   CallParticipant[]
+  streams              Stream[]
+  sentMessages         Message[]
+  createdConversations Conversation[]            @relation("ConversationCreator")
+  conversations        ConversationParticipant[]
+  recordings           Recording[]
+  receivedNotifications Notification[]
+  analyticsEvents      AnalyticsEvent[]
+  sessions             Session[]
+  followers            Follow[]                  @relation("FollowFollowing")
+  following            Follow[]                  @relation("FollowFollower")
+
+  @@index([tier])
+  @@index([status])
+  @@index([createdAt])
+  @@index([lastLogin])
+  @@index([emailVerified])
+  @@map("users")
+}
+
+enum Role {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+enum Tier {
+  FREE
+  PREMIUM
+  STREAMER
+  ENTERPRISE
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum TwoFAMethod {
+  EMAIL
+  SMS
+  TOTP
+}
+
+enum Theme {
+  LIGHT
+  DARK
+}
+
+enum NotificationPreference {
+  ALL
+  IMPORTANT
+  NONE
+}
+
+enum ProfileVisibility {
+  PUBLIC
+  FRIENDS
+  PRIVATE
+}
+
+model Follow {
+  followerId  String   @map("follower_id")
+  followingId String   @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower  User @relation("FollowFollower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("FollowFollowing", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model Session {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  tokenHash    String    @unique @map("token_hash") @db.VarChar(128)
+  userAgent    String?   @map("user_agent") @db.VarChar(500)
+  ipAddress    String?   @map("ip_address") @db.VarChar(64)
+  rememberMe   Boolean   @default(false) @map("remember_me")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  lastUsedAt   DateTime  @default(now()) @map("last_used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// ============================================================================
+// CALLS
+// ============================================================================
+
+model Call {
+  id     String  @id @default(uuid())
+  callId String  @unique @map("call_id") @db.VarChar(50)
+  title  String? @db.VarChar(200)
+
+  initiatorId String @map("initiator_id")
+  initiator   User   @relation("InitiatorCalls", fields: [initiatorId], references: [id], onDelete: Cascade)
+
+  recipientId String? @map("recipient_id")
+  recipient   User?   @relation("RecipientCalls", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  type   CallType   @default(ONE_TO_ONE)
+  status CallStatus @default(PENDING)
+
+  startTime       DateTime? @map("start_time")
+  endTime         DateTime? @map("end_time")
+  durationSeconds Int       @default(0) @map("duration_seconds")
+
+  recordingId                String?    @map("recording_id")
+  recording                  Recording? @relation(fields: [recordingId], references: [id])
+  isRecording                Boolean    @default(false) @map("is_recording")
+  screenShared               Boolean    @default(false) @map("screen_shared")
+  screenShareDurationSeconds Int        @default(0) @map("screen_share_duration_seconds")
+
+  audioQualityScore    Decimal? @map("audio_quality_score") @db.Decimal(3, 1)
+  videoQualityScore    Decimal? @map("video_quality_score") @db.Decimal(3, 1)
+  overallQualityScore  Decimal? @map("overall_quality_score") @db.Decimal(3, 1)
+  averageLatencyMs     Int?     @map("average_latency_ms")
+  packetLossPercentage Decimal? @map("packet_loss_percentage") @db.Decimal(5, 2)
+  jitterMs             Int?     @map("jitter_ms")
+
+  networkInfo Json? @map("network_info")
+  deviceInfo  Json? @map("device_info")
+
+  failureReason String? @map("failure_reason") @db.VarChar(255)
+  failureCode   String? @map("failure_code") @db.VarChar(50)
+  notes         String? @db.Text
+
+  participants CallParticipant[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([initiatorId])
+  @@index([recipientId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([startTime])
+  @@index([endTime])
+  @@map("calls")
+}
+
+model CallParticipant {
+  callId   String                @map("call_id")
+  userId   String                @map("user_id")
+  status   CallParticipantStatus @default(INVITED)
+  joinedAt DateTime?             @map("joined_at")
+  leftAt   DateTime?             @map("left_at")
+
+  call Call @relation(fields: [callId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([callId, userId])
+  @@index([userId])
+  @@map("call_participants")
+}
+
+enum CallType {
+  ONE_TO_ONE
+  GROUP
+}
+
+enum CallStatus {
+  PENDING
+  RINGING
+  ACTIVE
+  ON_HOLD
+  ENDED
+  FAILED
+  CANCELLED
+  REJECTED
+  NO_ANSWER
+}
+
+enum CallParticipantStatus {
+  INVITED
+  ACTIVE
+  LEFT
+  DECLINED
+}
+
+// ============================================================================
+// STREAMS
+// ============================================================================
+
+model Stream {
+  id        String @id @default(uuid())
+  streamId  String @unique @map("stream_id") @db.VarChar(50)
+  streamKey String @unique @map("stream_key") @db.VarChar(100)
+
+  streamerId String @map("streamer_id")
+  streamer   User   @relation(fields: [streamerId], references: [id], onDelete: Cascade)
+
+  title         String   @db.VarChar(200)
+  description   String?  @db.Text
+  category      String   @db.VarChar(50)
+  tags          String[]
+  thumbnailUrl  String?  @map("thumbnail_url") @db.VarChar(500)
+  coverImageUrl String?  @map("cover_image_url") @db.VarChar(500)
+
+  status StreamStatus @default(ACTIVE)
+
+  startTime       DateTime? @map("start_time")
+  endTime         DateTime? @map("end_time")
+  durationSeconds Int       @default(0) @map("duration_seconds")
+  scheduledTime   DateTime? @map("scheduled_time")
+
+  recordingId String?    @map("recording_id")
+  recording   Recording? @relation(fields: [recordingId], references: [id])
+
+  isPublic       Boolean  @default(true) @map("is_public")
+  isPrivate      Boolean  @default(false) @map("is_private")
+  allowChat      Boolean  @default(true) @map("allow_chat")
+  allowDonations Boolean  @default(true) @map("allow_donations")
+  moderators     String[]
+
+  resolution  String @default("720p") @db.VarChar(10)
+  bitratekbps Int?   @map("bitrate_kbps")
+  frameRate   Int    @default(30) @map("frame_rate")
+
+  totalViewers            Int @default(0) @map("total_viewers")
+  concurrentViewers       Int @default(0) @map("concurrent_viewers")
+  peakViewers             Int @default(0) @map("peak_viewers")
+  averageWatchTimeMinutes Int @default(0) @map("average_watch_time_minutes")
+
+  chatMessages   Int     @default(0) @map("chat_messages")
+  reactions      Int     @default(0)
+  subscriptions  Int     @default(0)
+  donationsCount Int     @default(0) @map("donations_count")
+  donationsTotal Decimal @default(0) @map("donations_total") @db.Decimal(10, 2)
+
+  trafficSources Json @default("{}") @map("traffic_sources")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([streamerId])
+  @@index([status])
+  @@index([category])
+  @@index([createdAt])
+  @@index([concurrentViewers])
+  @@map("streams")
+}
+
+enum StreamStatus {
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+// ============================================================================
+// MESSAGING
+// ============================================================================
+
+model Conversation {
+  id             String           @id @default(uuid())
+  conversationId String           @unique @map("conversation_id") @db.VarChar(50)
+  type           ConversationType @default(DIRECT)
+
+  // Sorted "userA:userB" key - guarantees a single direct conversation per pair
+  directKey     String?  @unique @map("direct_key") @db.VarChar(100)
+  directMembers String[] @map("direct_members")
+  groupInfo     Json?    @map("group_info")
+
+  createdById String? @map("created_by_id")
+  createdBy   User?   @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  lastMessageId             String?   @map("last_message_id")
+  lastMessageText           String?   @map("last_message_text") @db.Text
+  lastMessageTimestamp      DateTime? @map("last_message_timestamp")
+  lastMessageSenderUsername String?   @map("last_message_sender_username") @db.VarChar(50)
+
+  isArchived Boolean @default(false) @map("is_archived")
+  isMuted    Boolean @default(false) @map("is_muted")
+  isPinned   Boolean @default(false) @map("is_pinned")
+
+  messages     Message[]
+  participants ConversationParticipant[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([type])
+  @@index([updatedAt])
+  @@index([createdAt])
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  conversationId String          @map("conversation_id")
+  userId         String          @map("user_id")
+  role           ParticipantRole @default(MEMBER)
+  lastReadAt     DateTime?       @map("last_read_at")
+  isArchived     Boolean         @default(false) @map("is_archived")
+  isMuted        Boolean         @default(false) @map("is_muted")
+  joinedAt       DateTime        @default(now()) @map("joined_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+enum ParticipantRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model Message {
+  id        String @id @default(uuid())
+  messageId String @unique @map("message_id") @db.VarChar(50)
+
+  senderId String @map("sender_id")
+  sender   User   @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  conversationId String       @map("conversation_id")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  content     String        @db.Text
+  type        MessageType   @default(TEXT)
+  metadata    Json?
+  reactions   Json          @default("{}")
+  attachments Json          @default("[]")
+  status      MessageStatus @default(SENT)
+  readBy      Json          @default("[]")
+  isEdited    Boolean       @default(false) @map("is_edited")
+  editedAt    DateTime?     @map("edited_at")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  readAt    DateTime? @map("read_at")
+  deletedAt DateTime? @map("deleted_at")
+  deletedBy String?   @map("deleted_by") @db.VarChar(50)
+  isDeleted Boolean   @default(false) @map("is_deleted")
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+  @@index([status])
+  @@map("messages")
+}
+
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  FILE
+  LINK
+  EMOJI
+  SYSTEM
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+// ============================================================================
+// RECORDINGS
+// ============================================================================
+
+model Recording {
+  id          String              @id @default(uuid())
+  recordingId String              @unique @map("recording_id") @db.VarChar(50)
+  sourceType  RecordingSourceType @map("source_type")
+  sourceId    String              @map("source_id") @db.VarChar(50)
+
+  ownerId String @map("owner_id")
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  title           String?   @db.VarChar(255)
+  description     String?   @db.Text
+  durationSeconds Int?      @map("duration_seconds")
+  startedAt       DateTime  @default(now()) @map("started_at")
+  stoppedAt       DateTime? @map("stopped_at")
+
+  fileInfo Json? @map("file_info")
+
+  videoScore   Decimal? @map("video_score") @db.Decimal(3, 1)
+  audioScore   Decimal? @map("audio_score") @db.Decimal(3, 1)
+  overallScore Decimal? @map("overall_score") @db.Decimal(3, 1)
+
+  isPublic       Boolean  @default(false) @map("is_public")
+  shareableLink  String?  @map("shareable_link") @db.VarChar(255)
+  viewPassword   String?  @map("view_password") @db.VarChar(255)
+  allowedViewers String[] @map("allowed_viewers")
+
+  views     Int @default(0)
+  downloads Int @default(0)
+
+  calls   Call[]
+  streams Stream[]
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  expiresAt DateTime? @map("expires_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@index([ownerId])
+  @@index([sourceType, sourceId])
+  @@index([expiresAt])
+  @@map("recordings")
+}
+
+enum RecordingSourceType {
+  CALL
+  STREAM
+}
+
+// ============================================================================
+// NOTIFICATIONS
+// ============================================================================
+
+model Notification {
+  id             String @id @default(uuid())
+  notificationId String @unique @map("notification_id") @db.VarChar(50)
+
+  recipientId String @map("recipient_id")
+  recipient   User   @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  type    String @db.VarChar(50)
+  title   String @db.VarChar(255)
+  message String @db.Text
+
+  relatedEntity Json? @map("related_entity")
+
+  senderId          String? @map("sender_id")
+  senderUsername    String? @map("sender_username") @db.VarChar(50)
+  senderDisplayName String? @map("sender_display_name") @db.VarChar(50)
+  senderAvatarUrl   String? @map("sender_avatar_url") @db.VarChar(500)
+
+  isRead   Boolean              @default(false) @map("is_read")
+  readAt   DateTime?            @map("read_at")
+  priority NotificationPriority @default(NORMAL)
+  channels Json                 @default("{}")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  expiresAt DateTime? @map("expires_at")
+
+  @@index([recipientId, isRead])
+  @@index([recipientId, createdAt])
+  @@index([type])
+  @@map("notifications")
+}
+
+enum NotificationPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+// ============================================================================
+// ANALYTICS
+// ============================================================================
+
+model AnalyticsEvent {
+  id        String  @id @default(uuid())
+  eventId   String  @unique @map("event_id") @db.VarChar(50)
+  eventType String  @map("event_type") @db.VarChar(50)
+  userId    String? @map("user_id")
+  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  metadata Json?
+  device   Json?
+  location Json?
+
+  timestamp DateTime @default(now())
+
+  @@index([eventType])
+  @@index([userId])
+  @@index([timestamp])
+  @@map("analytics_events")
+}

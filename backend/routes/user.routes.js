@@ -1,112 +1,148 @@
 const express = require('express');
 const router = express.Router();
 
-/**
- * @route   GET /api/users/:userId
- * @desc    Get user profile
- * @access  Private
- */
-router.get('/:userId', (req, res) => {
-  res.json({
-    message: 'Get user profile - To be implemented',
-    userId: req.params.userId
+const userService = require('../services/user.service');
+const { verifyToken, optionalAuth } = require('../middleware/auth.middleware');
+const { asyncHandler } = require('../middleware/errorHandler.middleware');
+const { avatarUpload } = require('../middleware/upload.middleware');
+const { sendSuccess, sendPaginated } = require('../utils/response');
+
+// GET /api/users/search  (MUST be before /:userId)
+router.get(
+  '/search',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const { q, limit, offset, page } = req.query;
+    const { users, pagination } = await userService.searchUsers({ q, limit, offset, page });
+    return sendPaginated(res, users, pagination, 'Search results');
+  })
+);
+
+// GET /api/users/:userId
+router.get(
+  '/:userId',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const user = await userService.getUserProfile(req.params.userId, req.user?.id || null);
+    return sendSuccess(res, user, 'User profile retrieved');
+  })
+);
+
+// PUT /api/users/:userId
+router.put(
+  '/:userId',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const updated = await userService.updateUserProfile(req.params.userId, req.user, req.body);
+    return sendSuccess(res, updated, 'Profile updated successfully');
+  })
+);
+
+// PUT & POST /api/users/:userId/avatar (accepts field name "file" or "avatar")
+const avatarUploadMiddleware = (req, res, next) => {
+  avatarUpload.fields([
+    { name: 'file', maxCount: 1 },
+    { name: 'avatar', maxCount: 1 },
+  ])(req, res, (err) => {
+    if (err) return next(err);
+    req.file = req.files?.file?.[0] || req.files?.avatar?.[0] || null;
+    return next();
   });
+};
+
+const handleAvatarUpload = asyncHandler(async (req, res) => {
+  const data = await userService.updateAvatar(req.params.userId, req.user, req.file);
+  return sendSuccess(res, data, 'Avatar updated successfully');
 });
 
-/**
- * @route   PUT /api/users/:userId
- * @desc    Update user profile
- * @access  Private
- */
-router.put('/:userId', (req, res) => {
-  res.json({
-    message: 'Update user profile - To be implemented',
-    userId: req.params.userId
-  });
-});
+router.put('/:userId/avatar', verifyToken, avatarUploadMiddleware, handleAvatarUpload);
+router.post('/:userId/avatar', verifyToken, avatarUploadMiddleware, handleAvatarUpload);
 
-/**
- * @route   PUT /api/users/:userId/avatar
- * @desc    Upload user avatar
- * @access  Private
- */
-router.put('/:userId/avatar', (req, res) => {
-  res.json({
-    message: 'Upload avatar - To be implemented',
-    userId: req.params.userId
-  });
-});
+// GET /api/users/:userId/settings
+router.get(
+  '/:userId/settings',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const data = await userService.getUserSettings(req.params.userId, req.user);
+    return sendSuccess(res, data, 'Settings retrieved');
+  })
+);
 
-/**
- * @route   PUT /api/users/:userId/settings
- * @desc    Update user settings
- * @access  Private
- */
-router.put('/:userId/settings', (req, res) => {
-  res.json({
-    message: 'Update user settings - To be implemented',
-    userId: req.params.userId
-  });
-});
+// PUT /api/users/:userId/settings
+router.put(
+  '/:userId/settings',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const data = await userService.updateUserSettings(req.params.userId, req.user, req.body);
+    return sendSuccess(res, data, 'Settings updated successfully');
+  })
+);
 
-/**
- * @route   GET /api/users/:userId/statistics
- * @desc    Get user statistics
- * @access  Private
- */
-router.get('/:userId/statistics', (req, res) => {
-  res.json({
-    message: 'Get user statistics - To be implemented',
-    userId: req.params.userId
-  });
+// GET /api/users/:userId/statistics (+ aliases /stats, /call-stats)
+const statsHandler = asyncHandler(async (req, res) => {
+  const data = await userService.getUserStatistics(req.params.userId, req.query.timeRange);
+  return sendSuccess(res, data, 'Statistics retrieved');
 });
+router.get('/:userId/statistics', verifyToken, statsHandler);
+router.get('/:userId/stats', verifyToken, statsHandler);
+router.get('/:userId/call-stats', verifyToken, statsHandler);
 
-/**
- * @route   POST /api/users/:userId/follow
- * @desc    Follow a user
- * @access  Private
- */
-router.post('/:userId/follow', (req, res) => {
-  res.json({
-    message: 'Follow user - To be implemented',
-    userId: req.params.userId
-  });
-});
+// GET /api/users/:userId/streams
+router.get(
+  '/:userId/streams',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const { streams, pagination } = await userService.getUserStreams(req.params.userId, req.query);
+    return sendPaginated(res, streams, pagination, 'User streams retrieved');
+  })
+);
 
-/**
- * @route   DELETE /api/users/:userId/follow
- * @desc    Unfollow a user
- * @access  Private
- */
-router.delete('/:userId/follow', (req, res) => {
-  res.json({
-    message: 'Unfollow user - To be implemented',
-    userId: req.params.userId
-  });
-});
+// GET /api/users/:userId/followers
+router.get(
+  '/:userId/followers',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const { followers, pagination } = await userService.getFollowers(req.params.userId, req.query);
+    return sendPaginated(res, followers, pagination, 'Followers retrieved');
+  })
+);
 
-/**
- * @route   GET /api/users/search
- * @desc    Search users
- * @access  Private
- */
-router.get('/search', (req, res) => {
-  res.json({
-    message: 'Search users - To be implemented',
-    query: req.query.q
-  });
-});
+// GET /api/users/:userId/following
+router.get(
+  '/:userId/following',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const { following, pagination } = await userService.getFollowing(req.params.userId, req.query);
+    return sendPaginated(res, following, pagination, 'Following list retrieved');
+  })
+);
 
-/**
- * @route   DELETE /api/users/:userId
- * @desc    Delete user account
- * @access  Private
- */
-router.delete('/:userId', (req, res) => {
-  res.json({
-    message: 'Delete account - To be implemented',
-    userId: req.params.userId
-  });
+// POST /api/users/:userId/follow
+router.post(
+  '/:userId/follow',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const data = await userService.followUser(req.user.id, req.params.userId);
+    return sendSuccess(res, data, 'User followed successfully', 201);
+  })
+);
+
+// DELETE /api/users/:userId/follow (+ alias POST /unfollow)
+const unfollowHandler = asyncHandler(async (req, res) => {
+  await userService.unfollowUser(req.user.id, req.params.userId);
+  return sendSuccess(res, null, 'User unfollowed successfully');
 });
+router.delete('/:userId/follow', verifyToken, unfollowHandler);
+router.post('/:userId/unfollow', verifyToken, unfollowHandler);
+
+// DELETE /api/users/:userId
+router.delete(
+  '/:userId',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const data = await userService.deleteAccount(req.params.userId, req.user, req.body);
+    return sendSuccess(res, data, 'Account deleted. Data will be purged in 30 days.');
+  })
+);
 
 module.exports = router;
