@@ -2,13 +2,24 @@
 
 **from KapardinLabs**
 
-A high-performance, real-time **Interactive Teaching Board, Video & Group Calling, Live Streaming, and Messaging** workspace built with **React, Tailwind CSS, WebRTC, Node.js, Express 5, PostgreSQL, Prisma ORM, Redis, and Socket.io**.
+A high-performance, real-time **AI-Powered Interactive Teaching Board, Video & Group Calling, Live Streaming, and Messaging** workspace built with **React, Tailwind CSS, WebRTC, Node.js, Express 5, PostgreSQL, Prisma ORM, Redis, Socket.io, and the Anthropic SDK via OpenRouter**.
 
 ![Desk — Interactive Teaching Board by KapardinLabs](docs/images/desk-board.jpg)
 
 ---
 
 ## Key Features
+
+### Autonomous Board AI Teaching Agent (Anthropic SDK via OpenRouter)
+- **Live Native Board Sketching**: Uses the board's own real tools (`rect`, `circle`, `triangle`, `arrow`, `line`, `pen`, `highlighter`, `text`, and pastel `sticky` notes) to sketch formulas, concepts, and architectures **directly onto the infinite board** with an animated `✨ Desk AI` cursor — synced live over Socket.io and persisted to PostgreSQL
+- **Unified Shape + Content Elements**: Boxes, circles, triangles, and arrows carry their `label` directly on the single element with real `ctx.measureText` auto-fitting, rounded card styling, arrow pill badges, and double-click inline editing — content and boxes never separate or overflow
+- **Zero-Overlap Layout Reviewer Agent**: Automatically audits every sketch before drawing, auto-fits shapes to wrapped text, resolves all shape/sticky/text collisions (`64px` spacing), snaps arrows cleanly to outer shape borders, and exposes one-click **`Fix Overlaps`** (`review_board_layout`) for existing boards
+- **Bottom-Left Round AI Circle & Auto-Shrink UX**: Lives as a compact round circle at the bottom-left corner (zero overlap with the Board Title or Colors bar); click (or press `Ctrl+/`) to open the chat with a vertically auto-growing prompt textarea, and submitting immediately shrinks it back to the circle so the board stays 100% open while AI sketches
+- **Select Any 1 Word or 1 Sentence to Explain Visually**: Tap **`Pick Word / Sentence`** on any selected text, sticky note, or labeled shape on the board—or drag-highlight any word/sentence inline or inside AI responses/SVG diagrams—to sketch a dedicated visual breakdown
+- **Production Agent Harness, Guardrails, Context & Memory**:
+  - **Bounded Multi-Step Tool Loop**: Parallel read-only tools (`inspect_board_elements`, zero-`eval` AST `evaluate_math_expression`, `recall_board_memory`, `highlight_board_elements`) + sequential board/memory tools (`board_sketch_scene`, `board_move_elements`, `board_update_elements`, `board_delete_elements`, `review_board_layout`, `render_visual_diagram`, `save_board_memory`), `max_tokens` auto-recovery, and ephemeral prompt caching
+  - **4-Layer Guardrails**: Board RBAC, image magic-byte validation, XML boundary escaping & prompt-injection detection, strict SVG/Mermaid allowlists, AST math sandbox, duplicate-call loop breaker, and streaming secret redaction
+  - **3-Tier Memory & Smart Vision Context**: Ephemeral Working Memory, rolling episodic session summaries (`BoardAiSession` + `BoardAiMessage`), long-term `BOARD` / `USER` memories (`BoardAiMemory` with UI Memory Drawer), tool audit trail (`BoardAiToolRun`), and `boardHash` Vision snapshot deduplication
 
 ### Interactive Teaching Board (`/board`)
 - **Full Teaching & Diagramming Toolkit**: Smooth freehand **Pen**, **Highlighter**, **Shapes** (Rectangle, Circle/Ellipse, Triangle, Line, Arrow), **Laser Pointer**, **Eraser**, **Undo/Redo**, **Backgrounds** (Dots, Grid, Clean White, Dark Chalkboard), and **PNG Export**
@@ -47,10 +58,26 @@ A high-performance, real-time **Interactive Teaching Board, Video & Group Callin
 
 | Layer | Technologies |
 |-------|-------------|
-| **Frontend** | React 18, Vite 5, Redux Toolkit, React Router 6, Tailwind CSS, Socket.io Client, WebRTC |
+| **Frontend** | React 18, Vite 5, Redux Toolkit, React Router 6, Tailwind CSS, Socket.io Client, WebRTC, Mermaid, KaTeX, React Markdown |
 | **Backend** | Node.js 20+, Express 5, Prisma ORM 6, Socket.io 4, JWT, Bcrypt, Multer, Helmet |
+| **AI Agent** | `@anthropic-ai/sdk` via OpenRouter (`anthropic/claude-haiku-4.5`), Multimodal Vision, SSE Streaming, Custom Agent Harness, Guardrails & Layout Reviewer |
 | **Database & Cache** | PostgreSQL 16, Redis 7 (with automatic in-memory fallback) |
 | **Containers** | Docker & Docker Compose (Nginx serving code-split React SPA) |
+
+---
+
+## Board AI Agent Setup (OpenRouter + Anthropic SDK)
+
+To enable the Desk Board AI Agent, add your OpenRouter API key to `backend/.env` (loaded automatically by `docker-compose.yml` and local dev):
+
+```dotenv
+ANTHROPIC_BASE_URL=https://openrouter.ai/api
+OPENROUTER_API_KEY=sk-or-v1-your_openrouter_api_key
+ANTHROPIC_API_KEY=
+ANTHROPIC_MODEL=anthropic/claude-haiku-4.5
+```
+
+> **Note**: Do **not** append `/v1` to `ANTHROPIC_BASE_URL` (`@anthropic-ai/sdk` appends `/v1/messages` automatically), and leave `ANTHROPIC_API_KEY` empty when routing through OpenRouter so the SDK authenticates exclusively via `authToken` (`Authorization: Bearer`). Check readiness anytime via `GET http://localhost:5000/health` (`aiAgent: "Ready (openrouter: anthropic/claude-haiku-4.5)"`).
 
 ---
 
@@ -117,26 +144,29 @@ Open `http://localhost:5173` and create an account on `/register`.
 ├── docker-compose.yml        # Full-stack PostgreSQL, Redis, Backend & Frontend containers
 ├── docs/images/              # Product showcase images (Desk Interactive Teaching Board)
 ├── backend/
-│   ├── app.js                # Express app setup, security headers, CORS, rate limiting, routes
+│   ├── app.js                # Express app setup, security headers, CORS, SSE compression bypass, routes
 │   ├── server.js             # HTTP server + Socket.io bootstrap & graceful shutdown
-│   ├── prisma/schema.prisma  # PostgreSQL data model (Users, Whiteboards, Calls, Streams, Messages, etc.)
-│   ├── config/               # Prisma client singleton & Redis client with memory fallback
-│   ├── middleware/           # Auth, RBAC/tier checks, error handling, rate limiter, uploads
-│   ├── routes/               # REST API routes (/auth, /users, /boards, /calls, /streams, /messages, /notifications)
-│   ├── services/             # Business logic layer
-│   ├── socket/               # Authenticated Socket.io presence, board sync, WebRTC signaling & live chat
-│   ├── tests/                # Jest + Supertest API test suite
-│   └── specs/                # Backend API, database, security & error specifications
+│   ├── agent/                # AI Agent harness, native board tools, 4-layer guardrails, context manager, memory & Layout Reviewer
+│   ├── prisma/schema.prisma  # PostgreSQL data model (Users, Whiteboards, BoardAi*, Calls, Streams, Messages, etc.)
+│   ├── config/               # Prisma singleton, Redis client (with fallback) & OpenRouter Anthropic SDK client
+│   ├── middleware/           # Auth, RBAC/tier checks, error handling, API/AI rate limiters, uploads
+│   ├── routes/               # REST & SSE API routes (/auth, /users, /boards, /boards/:id/ai, /calls, /streams, /messages, /notifications)
+│   ├── services/             # Business logic layer (including Board AI facade)
+│   ├── socket/               # Authenticated Socket.io presence, live board sync, AI sharing, WebRTC signaling & chat
+│   ├── tests/                # Jest + Supertest API & Board AI Agent harness/guardrail/reviewer test suites
+│   └── specs/                # Backend API, DB, security, AI Agent (09) & Harness/Guardrails/Memory (10) specs
 └── frontend/
     ├── Dockerfile            # Multi-stage Vite build + Nginx SPA server
-    ├── nginx.conf            # Gzip compression & immutable asset caching
+    ├── nginx.conf            # Gzip compression, SSE proxy config & immutable asset caching
     ├── src/
     │   ├── context/          # ThemeContext (Light / Dark mode)
-    │   ├── components/       # Layout, Header, Sidebar, WhiteboardCanvas, IncomingCallModal, NotificationCenter
+    │   ├── components/       # Layout, Header, Sidebar, WhiteboardCanvas, BoardAiOverlay, BoardAIPromptBar, BoardAIResponsePanel, BoardVisualDiagram, BoardAIMemoryDrawer
+    │   ├── hooks/            # useBoardAi (isolated SSE streaming, boardHash dedup & memory hook)
     │   ├── pages/            # Dashboard, Whiteboard, Calls, CallRoom, Streams, StreamStudio, StreamWatch, Messages, Profile, Settings, Auth
     │   ├── redux/            # Redux Toolkit store & slices
-    │   └── services/         # Axios API client, Socket.io service, WebRTC mesh service & domain APIs
-    └── specs/                # Frontend & Interactive Whiteboard specifications
+    │   ├── services/         # Axios API client, SSE boardAiService, Socket.io, WebRTC mesh & domain APIs
+    │   └── utils/            # Offscreen high-contrast boardCapture & context serializer
+    └── specs/                # Frontend, Interactive Whiteboard (11) & Board AI Agent (12) specifications
 ```
 
 ---
