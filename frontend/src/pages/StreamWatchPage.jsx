@@ -102,7 +102,7 @@ export default function StreamWatchPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Player & Info */}
         <div className="lg:col-span-2 space-y-4">
-          <div className="bg-black rounded-2xl overflow-hidden aspect-video border border-slate-700 flex flex-col items-center justify-center relative">
+          <div className="video-surface bg-black rounded-2xl overflow-hidden aspect-video border border-slate-700 flex flex-col items-center justify-center relative">
             <FiPlay size={56} className="text-purple-400 mb-3" />
             <p className="text-white font-semibold">{stream.title}</p>
             <p className="text-xs text-gray-400 mt-1">HLS Playback: {stream.hlsPlaybackUrl}</p>

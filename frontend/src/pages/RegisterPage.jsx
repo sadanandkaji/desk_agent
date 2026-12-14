@@ -4,9 +4,11 @@ import { useDispatch } from 'react-redux';
 import { registerSuccess } from '../redux/slices/authSlice';
 import authService from '../services/authService';
 import toast from 'react-hot-toast';
-import { FiMail, FiLock, FiUser, FiEye, FiEyeOff, FiArrowRight, FiCheck } from 'react-icons/fi';
+import { FiMail, FiLock, FiUser, FiEye, FiEyeOff, FiArrowRight, FiCheck, FiSun, FiMoon } from 'react-icons/fi';
+import { useTheme } from '../context/ThemeContext';
 
 export default function RegisterPage() {
+  const { isDark, toggleTheme } = useTheme();
   const [formData, setFormData] = useState({
     username: '',
     displayName: '',
@@ -82,8 +84,18 @@ export default function RegisterPage() {
     formData.password === formData.confirmPassword && formData.password.length > 0;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-3xl">
+    <div className="min-h-[100dvh] bg-gradient-to-br from-slate-100 via-purple-50 to-pink-100 dark:from-slate-900 dark:via-purple-900 dark:to-slate-900 flex items-center justify-center p-4 relative">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        className="fixed top-4 right-4 z-20 p-2.5 rounded-xl bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 shadow-md hover:scale-105 transition-all"
+        title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+        aria-label="Toggle theme"
+      >
+        {isDark ? <FiSun size={20} /> : <FiMoon size={20} />}
+      </button>
+
+      <div className="w-full max-w-3xl animate-slideInUp">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 mb-4 shadow-lg">
             <FiUser className="text-white" size={28} />

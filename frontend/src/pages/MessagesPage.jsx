@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSelector } from 'react-redux';
-import { FiSend, FiPaperclip, FiPlus, FiSearch, FiX, FiTrash2 } from 'react-icons/fi';
+import { FiSend, FiPaperclip, FiPlus, FiSearch, FiX, FiTrash2, FiArrowLeft } from 'react-icons/fi';
 import messageService from '../services/messageService';
 import userService from '../services/userService';
 import socketService from '../services/socketService';
@@ -162,9 +162,13 @@ export default function MessagesPage() {
   };
 
   return (
-    <div className="flex gap-6 h-[calc(100vh-160px)]">
-      {/* Conversations List */}
-      <div className="w-72 bg-gray-800 rounded-xl border border-gray-700 overflow-hidden flex flex-col">
+    <div className="flex flex-col md:flex-row gap-4 md:gap-6 h-[calc(100dvh-160px)] md:h-[calc(100dvh-135px)]">
+      {/* Conversations List (hidden on mobile when a chat is open) */}
+      <div
+        className={`${
+          selectedConversation ? 'hidden md:flex' : 'flex'
+        } w-full md:w-72 lg:w-80 bg-gray-800 rounded-xl border border-gray-700 overflow-hidden flex-col flex-shrink-0`}
+      >
         <div className="p-4 border-b border-gray-700 flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">Messages</h2>
           <button
@@ -217,14 +221,30 @@ export default function MessagesPage() {
         </div>
       </div>
 
-      {/* Chat Area */}
-      <div className="flex-1 bg-gray-800 rounded-xl border border-gray-700 flex flex-col">
+      {/* Chat Area (hidden on mobile when no chat is selected) */}
+      <div
+        className={`${
+          selectedConversation ? 'flex' : 'hidden md:flex'
+        } flex-1 bg-gray-800 rounded-xl border border-gray-700 flex-col min-w-0 overflow-hidden`}
+      >
         {selectedConversation ? (
           <>
-            <div className="p-4 border-b border-gray-700 flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-white">{selectedConversation.name}</h2>
-                {typingUser && <p className="text-xs text-blue-400">{typingUser} is typing...</p>}
+            <div className="p-3.5 sm:p-4 border-b border-gray-700 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedConversation(null)}
+                  className="md:hidden p-1.5 rounded-lg text-gray-400 hover:bg-gray-700 hover:text-white"
+                  aria-label="Back to conversations"
+                >
+                  <FiArrowLeft size={20} />
+                </button>
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-bold text-white truncate">
+                    {selectedConversation.name}
+                  </h2>
+                  {typingUser && <p className="text-xs text-blue-400">{typingUser} is typing...</p>}
+                </div>
               </div>
             </div>
 

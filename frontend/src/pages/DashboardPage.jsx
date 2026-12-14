@@ -62,16 +62,18 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6 space-y-8 rounded-2xl">
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 sm:p-6 space-y-6 sm:space-y-8 rounded-2xl">
       {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-4xl font-bold text-white mb-2">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white mb-1 sm:mb-2">
             Welcome back, {user?.displayName || user?.username || 'Creator'}!
           </h1>
-          <p className="text-gray-400">Here is what is happening with your streams and calls</p>
+          <p className="text-sm sm:text-base text-gray-400">
+            Here is what is happening with your streams and calls
+          </p>
         </div>
-        <div className="flex gap-3 mt-4 md:mt-0">
+        <div className="flex flex-wrap gap-3 w-full sm:w-auto">
           <Link
             to="/call/new"
             className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-all shadow-lg"

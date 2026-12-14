@@ -33,7 +33,7 @@ function RemoteVideoTile({ peer }) {
   }, [peer.stream]);
 
   return (
-    <div className="relative bg-black rounded-2xl overflow-hidden aspect-video border border-slate-700 flex items-center justify-center">
+    <div className="relative video-surface bg-black rounded-2xl overflow-hidden aspect-video border border-slate-700 flex items-center justify-center">
       <video
         ref={videoRef}
         autoPlay
@@ -976,7 +976,7 @@ export default function CallRoomPage() {
             {remotePeerList.length > 0 ? (
               remotePeerList.map((peer) => <RemoteVideoTile key={peer.peerId} peer={peer} />)
             ) : !isGroupActive ? (
-              <div className="relative bg-black rounded-2xl overflow-hidden aspect-video border border-slate-700 flex items-center justify-center">
+              <div className="relative video-surface bg-black rounded-2xl overflow-hidden aspect-video border border-slate-700 flex items-center justify-center">
                 <div className="text-center space-y-3 p-6">
                   <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-3xl font-bold mx-auto animate-pulse">
                     {(selectedUser?.displayName || 'P').charAt(0).toUpperCase()}
@@ -1004,7 +1004,7 @@ export default function CallRoomPage() {
             )}
 
             {/* Local video tile */}
-            <div className="relative bg-slate-900 rounded-2xl overflow-hidden aspect-video border border-slate-700 flex items-center justify-center">
+            <div className="relative video-surface bg-slate-900 rounded-2xl overflow-hidden aspect-video border border-slate-700 flex items-center justify-center">
               <video
                 ref={localVideoRef}
                 autoPlay

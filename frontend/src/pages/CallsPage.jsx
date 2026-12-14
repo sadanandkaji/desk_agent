@@ -149,11 +149,11 @@ export default function CallsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6 rounded-2xl">
-      <div className="mb-8">
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 sm:p-6 rounded-2xl">
+      <div className="mb-6 sm:mb-8">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-4xl font-bold text-white mb-2">Your Calls</h1>
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white mb-1 sm:mb-2">Your Calls</h1>
             <p className="text-gray-400">Manage, answer, and start WebRTC video &amp; voice calls</p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -233,7 +233,7 @@ export default function CallsPage() {
             return (
               <div
                 key={call.id}
-                className={`bg-slate-800/50 backdrop-blur-xl rounded-xl p-6 border transition-all group hover:shadow-lg flex items-center justify-between ${
+                className={`bg-slate-800/50 backdrop-blur-xl rounded-xl p-4 sm:p-6 border transition-all group hover:shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                   isIncomingRinging
                     ? 'border-green-500/60 bg-green-950/20'
                     : 'border-slate-700 hover:border-slate-600'

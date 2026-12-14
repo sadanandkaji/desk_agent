@@ -11,10 +11,12 @@ import toast from 'react-hot-toast';
 import userService from '../services/userService';
 import authService from '../services/authService';
 import { updateProfileSuccess } from '../redux/slices/authSlice';
+import { useTheme } from '../context/ThemeContext';
 
 export default function SettingsPage() {
   const user = useSelector((state) => state.auth.user);
   const dispatch = useDispatch();
+  const { theme, setTheme } = useTheme();
 
   const [preferences, setPreferences] = useState({
     language: 'en',
@@ -153,16 +155,18 @@ export default function SettingsPage() {
           <div>
             <label className="block text-sm text-gray-300 mb-2">Theme</label>
             <select
-              value={preferences.theme}
+              value={theme}
               onChange={(e) => {
-                const next = { ...preferences, theme: e.target.value };
+                const nextTheme = e.target.value;
+                setTheme(nextTheme, false);
+                const next = { ...preferences, theme: nextTheme };
                 setPreferences(next);
                 handleSaveSettings(next, privacy);
               }}
               className="w-full px-3 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white"
             >
-              <option value="dark">Dark</option>
-              <option value="light">Light</option>
+              <option value="dark">Dark Theme</option>
+              <option value="light">Light Theme</option>
             </select>
           </div>
         </div>

@@ -4,9 +4,11 @@ import { useDispatch } from 'react-redux';
 import { loginSuccess } from '../redux/slices/authSlice';
 import authService from '../services/authService';
 import toast from 'react-hot-toast';
-import { FiMail, FiLock, FiEye, FiEyeOff, FiArrowRight, FiCheck, FiShield } from 'react-icons/fi';
+import { FiMail, FiLock, FiEye, FiEyeOff, FiArrowRight, FiCheck, FiShield, FiSun, FiMoon } from 'react-icons/fi';
+import { useTheme } from '../context/ThemeContext';
 
 export default function LoginPage() {
+  const { isDark, toggleTheme } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -74,32 +76,38 @@ export default function LoginPage() {
   };
 
   return (
-    <div
-      className="min-h-screen w-full flex items-center justify-center p-4 overflow-hidden relative"
-      style={{
-        background: 'linear-gradient(135deg, #0f172a 0%, #0c1428 25%, #1a0f2e 75%, #0f172a 100%)',
-      }}
-    >
+    <div className="min-h-[100dvh] w-full flex items-center justify-center p-4 overflow-hidden relative bg-gradient-to-br from-slate-100 via-blue-50 to-purple-100 dark:from-slate-950 dark:via-slate-900 dark:to-purple-950">
+      {/* Theme Toggle */}
+      <button
+        type="button"
+        onClick={toggleTheme}
+        className="fixed top-4 right-4 z-20 p-2.5 rounded-xl bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 shadow-md hover:scale-105 transition-all"
+        title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+        aria-label="Toggle theme"
+      >
+        {isDark ? <FiSun size={20} /> : <FiMoon size={20} />}
+      </button>
+
       <div
-        className="absolute top-0 left-0 w-96 h-96 rounded-full blur-3xl opacity-30 pointer-events-none"
+        className="absolute top-0 left-0 w-72 sm:w-96 h-72 sm:h-96 rounded-full blur-3xl opacity-30 pointer-events-none"
         style={{
           background: 'radial-gradient(circle, rgba(59, 130, 246, 0.4) 0%, transparent 70%)',
           transform: 'translate(-50%, -50%)',
         }}
       />
       <div
-        className="absolute bottom-0 right-0 w-96 h-96 rounded-full blur-3xl opacity-30 pointer-events-none"
+        className="absolute bottom-0 right-0 w-72 sm:w-96 h-72 sm:h-96 rounded-full blur-3xl opacity-30 pointer-events-none"
         style={{
           background: 'radial-gradient(circle, rgba(168, 85, 247, 0.4) 0%, transparent 70%)',
           transform: 'translate(50%, 50%)',
         }}
       />
 
-      <div className="w-full max-w-md z-10">
+      <div className="w-full max-w-md z-10 animate-slideInUp">
         {/* Header Section */}
-        <div className="text-center mb-10">
+        <div className="text-center mb-8 sm:mb-10">
           <div
-            className="inline-flex items-center justify-center w-16 h-16 rounded-full mb-4 shadow-lg"
+            className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full mb-4 shadow-lg"
             style={{
               background: 'linear-gradient(135deg, rgb(59, 130, 246), rgb(168, 85, 247))',
             }}
@@ -109,9 +117,9 @@ export default function LoginPage() {
             </svg>
           </div>
           <h1
-            className="text-4xl font-bold mb-2"
+            className="text-3xl sm:text-4xl font-bold mb-2"
             style={{
-              background: 'linear-gradient(to right, rgb(96, 165, 250), rgb(168, 85, 247), rgb(244, 114, 182))',
+              background: 'linear-gradient(to right, rgb(59, 130, 246), rgb(147, 51, 234), rgb(236, 72, 153))',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
               backgroundClip: 'text',
@@ -119,18 +127,13 @@ export default function LoginPage() {
           >
             VideoStream
           </h1>
-          <p className="text-sm font-medium text-gray-400">Pro Edition - Video Calls &amp; Live Streaming</p>
+          <p className="text-sm font-medium text-slate-600 dark:text-gray-400">
+            Pro Edition - Video Calls &amp; Live Streaming
+          </p>
         </div>
 
         {/* Main Card */}
-        <div
-          className="rounded-2xl p-8 space-y-6 border shadow-2xl"
-          style={{
-            background: 'rgba(30, 41, 59, 0.6)',
-            backdropFilter: 'blur(10px)',
-            borderColor: 'rgba(71, 85, 105, 0.6)',
-          }}
-        >
+        <div className="rounded-2xl p-6 sm:p-8 space-y-6 border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-800/70 backdrop-blur-xl shadow-2xl">
           {twoFAState ? (
             <form onSubmit={handleVerify2FA} className="space-y-5">
               <div className="flex items-center space-x-3">
