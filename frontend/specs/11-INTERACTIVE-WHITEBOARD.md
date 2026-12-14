@@ -47,3 +47,9 @@ The Interactive Teaching Whiteboard enables educators, streamers, and call parti
 - **Stream Watch (`/streams/:streamId`)**: Viewers automatically receive the shared board and can toggle **Split View**, **Board Only**, or **Video Only**.
 - **Video & Group Calls (`/call/new`)**: Participants can toggle the shared whiteboard directly from the call toolbar.
 - **Standalone Teaching Board (`/board`, `/board/:boardId`)**: Create, save, manage, export, and share standalone boards anytime.
+
+## 7. AI Teaching Agent Integration (Anthropic SDK via OpenRouter)
+- **Prompt Bar Below Search Box**: Directly beneath the top Header search box, users can type natural-language prompts (e.g., *"Explain this formula"*, *"Solve step by step"*, *"Explain this diagram"*) or use quick-action chips to ask the Board AI Agent about anything drawn or written on the canvas.
+- **Vision + Element Understanding**: Captures a clean high-contrast offscreen snapshot of the active viewport, selected bounding box, or full board alongside structured `text` / `sticky` / shape metadata and streams explanations via the Anthropic SDK + OpenRouter backend (`POST /api/boards/:boardId/ai/explain`).
+- **Pin & Share**: Explanations render with Markdown + KaTeX math and can be pinned directly back onto the board as synced `sticky` notes or `text` elements (`board:element:add`), or broadcast to board collaborators (`board:ai:share`).
+- **Full Specifications**: See `frontend/specs/12-BOARD-AI-AGENT.md`, `backend/specs/09-AI-BOARD-AGENT-ANTHROPIC.md`, and `backend/specs/10-AI-AGENT-HARNESS-GUARDRAILS-MEMORY.md`.

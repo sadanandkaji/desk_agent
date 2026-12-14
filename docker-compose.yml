@@ -37,6 +37,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    env_file:
+      - path: ./backend/.env
+        required: false
     environment:
       NODE_ENV: development
       PORT: 5000
@@ -49,6 +52,9 @@ services:
       CORS_ORIGIN: http://localhost:5173,http://localhost:3000
       CDN_URL: http://localhost:5000
       SIGNALING_URL: ws://localhost:5000
+      ANTHROPIC_API_KEY: ""
+      OPENROUTER_SITE_URL: http://localhost:5173
+      OPENROUTER_APP_NAME: Desk Teaching Board
     ports:
       - "5000:5000"
     volumes:

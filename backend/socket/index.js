@@ -391,6 +391,30 @@ const initSocket = (io) => {
       });
     });
 
+    socket.on('board:ai:thinking', ({ boardId, active = true } = {}) => {
+      if (!boardId) return;
+      socket.to(`board:${boardId}`).emit('board:ai:thinking', {
+        boardId,
+        userId,
+        username: socket.user.username,
+        active: Boolean(active),
+      });
+    });
+
+    socket.on('board:ai:share', ({ boardId, messageId, prompt, answer, suggestedNote = null } = {}) => {
+      if (!boardId || !answer) return;
+      socket.to(`board:${boardId}`).emit('board:ai:share', {
+        boardId,
+        messageId: String(messageId || `share_${Date.now()}`).slice(0, 64),
+        prompt: String(prompt || '').slice(0, 500),
+        answer: String(answer).slice(0, 8000),
+        suggestedNote: suggestedNote && typeof suggestedNote === 'object' ? suggestedNote : null,
+        sharedBy: socket.user.username,
+        userId,
+        timestamp: new Date().toISOString(),
+      });
+    });
+
     socket.on('stream:board:share', ({ streamId, boardId, active = true } = {}) => {
       if (!streamId) return;
       if (active && boardId) {

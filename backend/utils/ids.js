@@ -14,6 +14,10 @@ const generateNotificationId = () => generatePrefixedId('notif');
 const generateEventId = () => generatePrefixedId('evt');
 const generateBoardId = () => generatePrefixedId('board');
 const generateRequestId = () => generatePrefixedId('req');
+const generateAiSessionId = () => generatePrefixedId('aisess');
+const generateAiMessageId = () => generatePrefixedId('aimsg');
+const generateAiMemoryId = () => generatePrefixedId('aimem');
+const generateAiToolRunId = () => generatePrefixedId('aitool');
 
 const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 
@@ -47,6 +51,10 @@ module.exports = {
   generateEventId,
   generateBoardId,
   generateRequestId,
+  generateAiSessionId,
+  generateAiMessageId,
+  generateAiMemoryId,
+  generateAiToolRunId,
   hashToken,
   generateBackupCodes,
   generateNumericCode,

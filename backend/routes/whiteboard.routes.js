@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 
 const whiteboardService = require('../services/whiteboard.service');
+const boardAiRoutes = require('./boardAi.routes');
 const { verifyToken, optionalAuth } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/errorHandler.middleware');
 const { sendSuccess } = require('../utils/response');
@@ -38,6 +39,9 @@ router.get(
     return sendSuccess(res, board, 'Room whiteboard ready');
   })
 );
+
+// Board AI Teaching Agent sub-routes (/api/boards/:boardId/ai/*)
+router.use('/:boardId/ai', boardAiRoutes);
 
 // GET /api/boards/:boardId
 router.get(

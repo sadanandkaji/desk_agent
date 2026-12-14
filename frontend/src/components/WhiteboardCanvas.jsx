@@ -19,11 +19,14 @@ import {
   FiPlus,
   FiX,
   FiMove,
+  FiZap,
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import whiteboardService from '../services/whiteboardService';
 import socketService from '../services/socketService';
 import BoardCallWidget from './BoardCallWidget';
+import BoardAiOverlay from './BoardAiOverlay';
+import { captureBoardSnapshot, serializeBoardContext } from '../utils/boardCapture';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -232,13 +235,14 @@ function computeElementBounds(el, ctx = null) {
 
   if (el.type === 'text') {
     const fontSize = Math.max(16, (el.size || 4) * 5);
+    const wrapLimit = Math.max(80, Number(el.maxWidth) || 520);
     const rawLines = String(el.text || '').split('\n');
     let maxLineW = 80;
     let lineCount = rawLines.length;
     if (ctx) {
       ctx.save();
       ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
-      const wrapped = wrapTextLines(ctx, el.text || '', 520);
+      const wrapped = wrapTextLines(ctx, el.text || '', wrapLimit);
       lineCount = Math.max(1, wrapped.length);
       maxLineW = Math.max(
         36,
@@ -247,7 +251,7 @@ function computeElementBounds(el, ctx = null) {
       ctx.restore();
     } else {
       const longest = Math.max(1, ...rawLines.map((l) => l.length));
-      maxLineW = Math.min(520, Math.max(40, longest * fontSize * 0.6));
+      maxLineW = Math.min(wrapLimit, Math.max(40, longest * fontSize * 0.6));
     }
     return {
       minX: el.x,
@@ -268,6 +272,12 @@ function computeElementBounds(el, ctx = null) {
     }
     const cardH = Math.max(110, lineCount * 22 + 40);
     return { minX: el.x, minY: el.y, maxX: el.x + cardW, maxY: el.y + cardH };
+  }
+
+  if (el.type === 'diagram_svg') {
+    const w = Math.max(160, Number(el.width) || 520);
+    const h = Math.max(100, Number(el.height) || 292);
+    return { minX: el.x, minY: el.y, maxX: el.x + w, maxY: el.y + h };
   }
 
   return {
@@ -336,7 +346,7 @@ function translateElement(el, dx, dy) {
       points: (el.points || []).map((p) => ({ x: p.x + dx, y: p.y + dy })),
     };
   }
-  if (el.type === 'text' || el.type === 'sticky') {
+  if (el.type === 'text' || el.type === 'sticky' || el.type === 'diagram_svg') {
     return { ...el, x: el.x + dx, y: el.y + dy };
   }
   return {
@@ -450,6 +460,32 @@ function drawInfiniteBackground(ctx, bg, width, height, cam) {
   ctx.restore();
 }
 
+// Cached HTMLImageElements for native SVG visual diagrams placed directly on the board
+const svgImageCache = new Map();
+const svgLoadListeners = new Set();
+
+function getCachedSvgImage(svgString) {
+  if (!svgString) return null;
+  let entry = svgImageCache.get(svgString);
+  if (entry) return entry;
+  const img = new Image();
+  entry = { img, loaded: false, failed: false };
+  svgImageCache.set(svgString, entry);
+  img.onload = () => {
+    entry.loaded = true;
+    svgLoadListeners.forEach((cb) => cb());
+  };
+  img.onerror = () => {
+    entry.failed = true;
+  };
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
+  if (svgImageCache.size > 40) {
+    const firstKey = svgImageCache.keys().next().value;
+    svgImageCache.delete(firstKey);
+  }
+  return entry;
+}
+
 function drawElement(ctx, el) {
   ctx.save();
   ctx.lineCap = 'round';
@@ -510,31 +546,163 @@ function drawElement(ctx, el) {
     );
     ctx.closePath();
     ctx.fill();
+
+    // Unified arrow label pill cleanly offset perpendicular to shaft (zero overlap!)
+    if (el.label) {
+      const midX = (el.x1 + el.x2) / 2;
+      const midY = (el.y1 + el.y2) / 2;
+      const dx = el.x2 - el.x1;
+      const dy = el.y2 - el.y1;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      let nx = -dy / len;
+      let ny = dx / len;
+      if (ny > 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const lx = midX + nx * 18;
+      const ly = midY + ny * 18;
+      ctx.font = '600 13px Inter, system-ui, sans-serif';
+      const labelStr = String(el.label).trim();
+      const tw = ctx.measureText(labelStr).width;
+      const pw = tw + 14;
+      const ph = 22;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.beginPath();
+      ctx.roundRect(lx - pw / 2, ly - ph / 2, pw, ph, 999);
+      ctx.fill();
+      ctx.strokeStyle = el.color || '#6366f1';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = el.color || '#4f46e5';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(labelStr, lx, ly);
+      ctx.textAlign = 'left';
+    }
   } else if (el.type === 'rect') {
-    ctx.strokeRect(el.x1, el.y1, el.x2 - el.x1, el.y2 - el.y1);
+    const rx = Math.min(el.x1, el.x2);
+    const ry = Math.min(el.y1, el.y2);
+    const rw = Math.abs(el.x2 - el.x1);
+    const rh = Math.abs(el.y2 - el.y1);
+
+    if (el.label) {
+      // Unified box + content card (rounded fill + crisp border + auto-fitted centered text)
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.10)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = el.bgColor || 'rgba(255, 255, 255, 0.96)';
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, rw, rh, 14);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = Math.max(2.2, el.size || 2.5);
+      ctx.stroke();
+
+      const innerW = Math.max(40, rw - 24);
+      const innerH = Math.max(24, rh - 18);
+      let fontSize = 15;
+      let lines = [];
+      for (const trySize of [15, 13.5, 12, 11]) {
+        fontSize = trySize;
+        ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
+        lines = wrapTextLines(ctx, el.label, innerW);
+        if (lines.length * fontSize * 1.32 <= innerH) break;
+      }
+      const lineH = fontSize * 1.32;
+      const totalH = lines.length * lineH;
+      const startY = ry + Math.max(9, (rh - totalH) / 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, rx + rw / 2, startY + idx * lineH);
+      });
+      ctx.textAlign = 'left';
+    } else {
+      ctx.strokeRect(el.x1, el.y1, el.x2 - el.x1, el.y2 - el.y1);
+    }
   } else if (el.type === 'circle') {
     const cx = (el.x1 + el.x2) / 2;
     const cy = (el.y1 + el.y2) / 2;
-    const rx = Math.abs(el.x2 - el.x1) / 2;
-    const ry = Math.abs(el.y2 - el.y1) / 2;
+    const rx = Math.max(1, Math.abs(el.x2 - el.x1) / 2);
+    const ry = Math.max(1, Math.abs(el.y2 - el.y1) / 2);
     ctx.beginPath();
-    ctx.ellipse(cx, cy, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    if (el.label) {
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.10)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = el.bgColor || 'rgba(255, 255, 255, 0.96)';
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = Math.max(2.2, el.size || 2.5);
+      ctx.stroke();
+
+      const innerW = Math.max(40, rx * 1.42);
+      const innerH = Math.max(24, ry * 1.36);
+      let fontSize = 14;
+      let lines = [];
+      for (const trySize of [14, 12.5, 11]) {
+        fontSize = trySize;
+        ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
+        lines = wrapTextLines(ctx, el.label, innerW);
+        if (lines.length * fontSize * 1.3 <= innerH) break;
+      }
+      const lineH = fontSize * 1.3;
+      const startY = cy - (lines.length * lineH) / 2;
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, cx, startY + idx * lineH);
+      });
+      ctx.textAlign = 'left';
+    } else {
+      ctx.stroke();
+    }
   } else if (el.type === 'triangle') {
-    const topX = (el.x1 + el.x2) / 2;
+    const minX = Math.min(el.x1, el.x2);
+    const maxX = Math.max(el.x1, el.x2);
+    const minY = Math.min(el.y1, el.y2);
+    const maxY = Math.max(el.y1, el.y2);
+    const topX = (minX + maxX) / 2;
     ctx.beginPath();
-    ctx.moveTo(topX, el.y1);
-    ctx.lineTo(el.x2, el.y2);
-    ctx.lineTo(el.x1, el.y2);
+    ctx.moveTo(topX, minY);
+    ctx.lineTo(maxX, maxY);
+    ctx.lineTo(minX, maxY);
     ctx.closePath();
-    ctx.stroke();
+    if (el.label) {
+      ctx.fillStyle = el.bgColor || 'rgba(255, 255, 255, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(2.2, el.size || 2.5);
+      ctx.stroke();
+
+      const innerW = Math.max(40, (maxX - minX) * 0.56);
+      ctx.font = '600 13px Inter, system-ui, sans-serif';
+      const lines = wrapTextLines(ctx, el.label, innerW);
+      const lineH = 17;
+      const startY = minY + (maxY - minY) * 0.62 - (lines.length * lineH) / 2;
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, topX, startY + idx * lineH);
+      });
+      ctx.textAlign = 'left';
+    } else {
+      ctx.stroke();
+    }
   } else if (el.type === 'text') {
     const fontSize = Math.max(16, (el.size || 4) * 5);
+    const wrapLimit = Math.max(80, Number(el.maxWidth) || 520);
     ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
     ctx.textBaseline = 'top';
-    const lines = wrapTextLines(ctx, el.text || '', 520);
+    const lines = wrapTextLines(ctx, el.text || '', wrapLimit);
+    const maxW = el.align === 'center' ? Math.max(...lines.map((l) => ctx.measureText(l).width), 0) : 0;
     lines.forEach((line, idx) => {
-      ctx.fillText(line, el.x, el.y + idx * (fontSize * 1.32));
+      const offsetX = el.align === 'center' ? Math.max(0, (maxW - ctx.measureText(line).width) / 2) : 0;
+      ctx.fillText(line, el.x + offsetX, el.y + idx * (fontSize * 1.32));
     });
   } else if (el.type === 'sticky') {
     const cardW = 240;
@@ -561,6 +729,36 @@ function drawElement(ctx, el) {
     lines.forEach((line, idx) => {
       ctx.fillText(line, el.x + 14, el.y + 16 + idx * 22);
     });
+  } else if (el.type === 'diagram_svg') {
+    const w = Math.max(160, Number(el.width) || 520);
+    const h = Math.max(100, Number(el.height) || 292);
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(el.x, el.y, w, h, 16);
+    ctx.fill();
+
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = 'rgba(37, 99, 235, 0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const cached = getCachedSvgImage(el.svg);
+    if (cached?.loaded) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(el.x + 4, el.y + 4, w - 8, h - 8, 12);
+      ctx.clip();
+      ctx.drawImage(cached.img, el.x + 4, el.y + 4, w - 8, h - 8);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 14px Inter, system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(el.title || 'Rendering visual diagram…', el.x + 20, el.y + h / 2);
+    }
   }
 
   ctx.restore();
@@ -669,6 +867,8 @@ export default function WhiteboardCanvas({
   // Drawing & direct inline blinking-cursor typing state (no popup modal!)
   const [isDrawing, setIsDrawing] = useState(false);
   const [inlineEditor, setInlineEditor] = useState(null); // { x, y, type: 'text'|'sticky', value, editId?, sessionKey }
+  const [inlineSelectedText, setInlineSelectedText] = useState('');
+  const [wordPickerOpen, setWordPickerOpen] = useState(false);
   const [remoteCursors, setRemoteCursors] = useState({});
   const [saving, setSaving] = useState(false);
 
@@ -687,6 +887,19 @@ export default function WhiteboardCanvas({
   const lastLaserEmitRef = useRef(0);
   const lastLiveEmitRef = useRef(0);
   const lastDragEmitRef = useRef(0);
+  const aiOverlayRef = useRef(null);
+  const aiHighlightRef = useRef(null); // { ids: Set<string>, label: string, expiresAt: number }
+  const aiHighlightTimerRef = useRef(null);
+  const aiCursorRef = useRef(null); // { x, y, label, expiresAt }
+  const aiCursorTimerRef = useRef(null);
+  const aiOpQueueRef = useRef([]);
+  const aiOpQueueTimerRef = useRef(null);
+  const aiStreamSessionRef = useRef(null); // { sketchId, streamId, originX, originY, nodeCenters: Map }
+  const titleRef = useRef(title);
+
+  useEffect(() => {
+    titleRef.current = title;
+  }, [title]);
 
   useEffect(() => {
     allowEditingRef.current = allowEditing;
@@ -709,8 +922,15 @@ export default function WhiteboardCanvas({
   useEffect(() => {
     inlineEditIdRef.current = inlineEditor?.editId || null;
     hasInlineOverlayRef.current = Boolean(inlineEditor);
+    if (!inlineEditor) setInlineSelectedText('');
     baseDirtyRef.current = true;
   }, [inlineEditor]);
+
+  useEffect(() => {
+    if (selectedIds.length === 0) {
+      setWordPickerOpen(false);
+    }
+  }, [selectedIds.length]);
 
   const isBoardOwner = !board?.ownerId || !currentUser?.id || board.ownerId === currentUser.id;
   const canEdit = (!readOnly && isBoardOwner) || allowEditing;
@@ -1021,6 +1241,68 @@ export default function WhiteboardCanvas({
       ctx.restore();
     }
 
+    // Transient AI Element Highlight Glow (zero React re-renders)
+    const aiHl = aiHighlightRef.current;
+    if (aiHl && aiHl.ids && aiHl.ids.size > 0 && performance.now() < aiHl.expiresAt) {
+      const hlEls = currentEls.filter((e) => aiHl.ids.has(e.id));
+      if (hlEls.length > 0) {
+        const gb = getGroupBounds(hlEls, ctx);
+        ctx.save();
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.fillStyle = 'rgba(14, 165, 233, 0.10)';
+        ctx.shadowColor = 'rgba(14, 165, 233, 0.65)';
+        ctx.shadowBlur = 18;
+        ctx.lineWidth = 2.5 / cam.zoom;
+        const pad = 10 / cam.zoom;
+        ctx.beginPath();
+        ctx.roundRect(
+          gb.minX - pad,
+          gb.minY - pad,
+          gb.maxX - gb.minX + pad * 2,
+          gb.maxY - gb.minY + pad * 2,
+          12 / cam.zoom
+        );
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Live Animated ✨ Desk AI Sketching Cursor (zero React re-renders, 120Hz smooth)
+    const aiCur = aiCursorRef.current;
+    if (aiCur && performance.now() < aiCur.expiresAt) {
+      ctx.save();
+      const r = 6 / cam.zoom;
+      ctx.fillStyle = '#0ea5e9';
+      ctx.shadowColor = 'rgba(14, 165, 233, 0.85)';
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(aiCur.x, aiCur.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2 / cam.zoom;
+      ctx.stroke();
+
+      const tagText = aiCur.label || 'Desk AI sketching';
+      const fontSize = 11 / cam.zoom;
+      ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+      const tw = ctx.measureText(tagText).width;
+      const px = aiCur.x + 10 / cam.zoom;
+      const py = aiCur.y - 10 / cam.zoom;
+      const padX = 7 / cam.zoom;
+      const boxH = 20 / cam.zoom;
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.roundRect(px, py - boxH / 2, tw + padX * 2, boxH, 999);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tagText, px + padX, py);
+      ctx.restore();
+    }
+
     ctx.restore();
   }, []);
 
@@ -1313,9 +1595,13 @@ export default function WhiteboardCanvas({
       }
 
       if (editorState.editId) {
-        const next = elementsRef.current.map((e) =>
-          e.id === editorState.editId ? { ...e, text: trimmed } : e
-        );
+        const next = elementsRef.current.map((e) => {
+          if (e.id !== editorState.editId) return e;
+          if (editorState.isShapeLabel) {
+            return { ...e, label: trimmed };
+          }
+          return { ...e, text: trimmed };
+        });
         setElements(next);
         if (activeBoardKey) {
           socketService.emit('board:sync', { boardId: activeBoardKey, elements: next });
@@ -1799,15 +2085,26 @@ export default function WhiteboardCanvas({
 
     const hit = [...elementsRef.current]
       .reverse()
-      .find((el) => (el.type === 'text' || el.type === 'sticky') && isPointNearElement(pt, el, ctx, 12));
+      .find(
+        (el) =>
+          (el.type === 'text' ||
+            el.type === 'sticky' ||
+            ((el.type === 'rect' || el.type === 'circle' || el.type === 'triangle' || el.type === 'arrow') &&
+              el.label !== undefined)) &&
+          isPointNearElement(pt, el, ctx, 12)
+      );
     if (hit) {
+      const isShapeLabel = hit.type !== 'text' && hit.type !== 'sticky';
+      const editX = isShapeLabel ? Math.min(hit.x1 || 0, hit.x2 || 0) + 14 : hit.x;
+      const editY = isShapeLabel ? Math.min(hit.y1 || 0, hit.y2 || 0) + 14 : hit.y;
       selectedIdsRef.current = [];
       setSelectedIds([]);
       setInlineEditor({
-        x: hit.x,
-        y: hit.y,
+        x: editX,
+        y: editY,
         type: hit.type,
-        value: hit.text || '',
+        isShapeLabel,
+        value: isShapeLabel ? hit.label || '' : hit.text || '',
         editId: hit.id,
         sessionKey: `${Date.now()}_${Math.random()}`,
       });
@@ -1985,6 +2282,696 @@ export default function WhiteboardCanvas({
     toast.success('Bottom colors reset');
   };
 
+  // Board AI Agent imperative helpers (zero impact on 120Hz canvas loop)
+  const captureBoardForAi = useCallback((requestedScope = 'viewport') => {
+    const els = elementsRef.current || [];
+    const sel = selectedIdsRef.current || [];
+    const bg = backgroundRef.current || 'dots';
+    const capture = captureBoardSnapshot({
+      elements: els,
+      selectedIds: sel,
+      camera: cameraRef.current,
+      viewSize: viewSizeRef.current,
+      background: bg,
+      scope: requestedScope,
+      drawElement,
+      getElementBounds,
+    });
+    const boardContext = serializeBoardContext({
+      elements: els,
+      selectedIds: sel,
+      title: titleRef.current,
+      background: bg,
+      scope: requestedScope,
+    });
+    return { ...capture, boardContext };
+  }, []);
+
+  const handleHighlightElements = useCallback(
+    (elementIds = [], label = '') => {
+      if (!Array.isArray(elementIds) || elementIds.length === 0) return;
+      aiHighlightRef.current = {
+        ids: new Set(elementIds),
+        label,
+        expiresAt: performance.now() + 2800,
+      };
+      scheduleRender();
+      if (aiHighlightTimerRef.current) clearTimeout(aiHighlightTimerRef.current);
+      aiHighlightTimerRef.current = setTimeout(() => {
+        aiHighlightRef.current = null;
+        scheduleRender();
+      }, 2850);
+    },
+    [scheduleRender]
+  );
+
+  const handlePinAiToBoard = useCallback(
+    (elType, text) => {
+      if (!canEditRef.current || !text) return;
+      const cam = cameraRef.current;
+      const { width: viewW, height: viewH } = viewSizeRef.current;
+      const ctx = canvasRef.current?.getContext('2d');
+      const sel = selectedIdsRef.current || [];
+      const els = elementsRef.current || [];
+
+      let targetX = (viewW * 0.56 - cam.x) / (cam.zoom || 1);
+      let targetY = (viewH * 0.28 - cam.y) / (cam.zoom || 1);
+
+      if (sel.length > 0 && ctx) {
+        const selEls = els.filter((e) => sel.includes(e.id));
+        if (selEls.length > 0) {
+          const gb = getGroupBounds(selEls, ctx);
+          targetX = gb.maxX + 36;
+          targetY = gb.minY;
+        }
+      }
+
+      const newElement =
+        elType === 'text'
+          ? {
+              id: createElementId(),
+              type: 'text',
+              x: Math.round(targetX),
+              y: Math.round(targetY),
+              text: String(text).trim(),
+              color: backgroundRef.current === 'dark' ? '#e0f2fe' : '#0f172a',
+              size: 4,
+              aiGenerated: true,
+            }
+          : {
+              id: createElementId(),
+              type: 'sticky',
+              x: Math.round(targetX),
+              y: Math.round(targetY),
+              text: String(text).trim(),
+              color: '#0f172a',
+              bgColor: '#e0f2fe',
+              size: 4,
+              aiGenerated: true,
+            };
+
+      const next = [...elementsRef.current, newElement];
+      elementsRef.current = next;
+      baseDirtyRef.current = true;
+      setElements(next);
+      setRedoStack([]);
+      if (activeBoardKey) {
+        socketService.emit('board:element:add', { boardId: activeBoardKey, element: newElement });
+      }
+      scheduleAutoSave(next);
+      toast.success(elType === 'text' ? 'Inserted AI explanation onto board' : 'Pinned AI sticky note onto board');
+    },
+    [activeBoardKey, scheduleAutoSave]
+  );
+
+  // Convert AI draw_board_diagram proposal into real editable Desk shapes, arrows & labels
+  const handleDrawAiDiagramOnBoard = useCallback(
+    (boardDiagram) => {
+      if (!canEditRef.current || !boardDiagram || !Array.isArray(boardDiagram.nodes)) return;
+      const cam = cameraRef.current;
+      const { width: viewW, height: viewH } = viewSizeRef.current;
+      const ctx = canvasRef.current?.getContext('2d');
+      const els = elementsRef.current || [];
+
+      let originX = (viewW * 0.22 - cam.x) / (cam.zoom || 1);
+      let originY = (viewH * 0.22 - cam.y) / (cam.zoom || 1);
+      if (els.length > 0 && ctx) {
+        const gb = getGroupBounds(els, ctx);
+        originX = gb.maxX + 64;
+        originY = gb.minY;
+      }
+
+      const nodeCenters = new Map();
+      const newEls = [];
+
+      // Optional diagram title header
+      if (boardDiagram.title) {
+        newEls.push({
+          id: createElementId(),
+          type: 'text',
+          x: Math.round(originX),
+          y: Math.round(originY - 38),
+          text: String(boardDiagram.title).trim(),
+          color: backgroundRef.current === 'dark' ? '#e0f2fe' : '#0f172a',
+          size: 5,
+          aiGenerated: true,
+        });
+      }
+
+      for (const node of boardDiagram.nodes) {
+        const nx = Math.round(originX + (Number(node.x) || 0));
+        const ny = Math.round(originY + (Number(node.y) || 0));
+        const nw = Math.round(Number(node.width) || 170);
+        const nh = Math.round(Number(node.height) || 72);
+        nodeCenters.set(node.id, { cx: nx + nw / 2, cy: ny + nh / 2, x1: nx, y1: ny, x2: nx + nw, y2: ny + nh });
+
+        if (node.shape === 'sticky') {
+          newEls.push({
+            id: createElementId(),
+            type: 'sticky',
+            x: nx,
+            y: ny,
+            text: String(node.label || '').trim(),
+            color: '#0f172a',
+            bgColor: node.bgColor || '#e0f2fe',
+            size: 4,
+            aiGenerated: true,
+          });
+        } else if (node.shape === 'text') {
+          newEls.push({
+            id: createElementId(),
+            type: 'text',
+            x: nx,
+            y: ny,
+            text: String(node.label || '').trim(),
+            color: backgroundRef.current === 'dark' && node.color === '#0f172a' ? '#ffffff' : node.color || '#2563eb',
+            size: 4,
+            aiGenerated: true,
+          });
+        } else {
+          // Shape ('rect' or 'circle') + readable text label inside
+          newEls.push({
+            id: createElementId(),
+            type: node.shape === 'circle' ? 'circle' : 'rect',
+            x1: nx,
+            y1: ny,
+            x2: nx + nw,
+            y2: ny + nh,
+            color: node.color || '#2563eb',
+            size: 3,
+            aiGenerated: true,
+          });
+          newEls.push({
+            id: createElementId(),
+            type: 'text',
+            x: nx + 14,
+            y: ny + Math.max(12, Math.round(nh / 2 - 12)),
+            text: String(node.label || '').trim(),
+            color: backgroundRef.current === 'dark' ? '#f8fafc' : '#0f172a',
+            size: 3,
+            aiGenerated: true,
+          });
+        }
+      }
+
+      for (const arr of boardDiagram.arrows || []) {
+        const from = nodeCenters.get(arr.from);
+        const to = nodeCenters.get(arr.to);
+        if (!from || !to) continue;
+        const dx = to.cx - from.cx;
+        const dy = to.cy - from.cy;
+        const angle = Math.atan2(dy, dx);
+        const padFrom = Math.min((from.x2 - from.x1) / 2, (from.y2 - from.y1) / 2) + 6;
+        const padTo = Math.min((to.x2 - to.x1) / 2, (to.y2 - to.y1) / 2) + 8;
+
+        const x1 = Math.round(from.cx + Math.cos(angle) * padFrom);
+        const y1 = Math.round(from.cy + Math.sin(angle) * padFrom);
+        const x2 = Math.round(to.cx - Math.cos(angle) * padTo);
+        const y2 = Math.round(to.cy - Math.sin(angle) * padTo);
+
+        newEls.push({
+          id: createElementId(),
+          type: 'arrow',
+          x1,
+          y1,
+          x2,
+          y2,
+          color: arr.color || '#6366f1',
+          size: 3,
+          aiGenerated: true,
+        });
+
+        if (arr.label) {
+          newEls.push({
+            id: createElementId(),
+            type: 'text',
+            x: Math.round((x1 + x2) / 2 - 20),
+            y: Math.round((y1 + y2) / 2 - 22),
+            text: String(arr.label).trim(),
+            color: arr.color || '#6366f1',
+            size: 3,
+            aiGenerated: true,
+          });
+        }
+      }
+
+      if (newEls.length === 0) return;
+      const next = [...elementsRef.current, ...newEls];
+      elementsRef.current = next;
+      baseDirtyRef.current = true;
+      setElements(next);
+      setRedoStack([]);
+      const addedIds = newEls.map((e) => e.id);
+      selectedIdsRef.current = addedIds;
+      setSelectedIds(addedIds);
+      if (activeBoardKey) {
+        socketService.emit('board:sync', { boardId: activeBoardKey, elements: next });
+      }
+      scheduleAutoSave(next);
+      toast.success(`Diagram "${boardDiagram.title || 'Visual'}" drawn onto board!`);
+    },
+    [activeBoardKey, scheduleAutoSave]
+  );
+
+  // Place a crisp SVG visual picture card directly onto the infinite canvas (+ caption text)
+  const handlePlaceSvgOnBoard = useCallback(
+    (diagram) => {
+      if (!canEditRef.current || !diagram?.svg) return;
+      const cam = cameraRef.current;
+      const { width: viewW, height: viewH } = viewSizeRef.current;
+      const ctx = canvasRef.current?.getContext('2d');
+      const els = elementsRef.current || [];
+
+      let targetX = (viewW * 0.28 - cam.x) / (cam.zoom || 1);
+      let targetY = (viewH * 0.22 - cam.y) / (cam.zoom || 1);
+      if (els.length > 0 && ctx) {
+        const gb = getGroupBounds(els, ctx);
+        targetX = gb.maxX + 48;
+        targetY = gb.minY;
+      }
+
+      const added = [
+        {
+          id: createElementId(),
+          type: 'diagram_svg',
+          x: Math.round(targetX),
+          y: Math.round(targetY),
+          width: 520,
+          height: 292,
+          title: diagram.title || 'Visual Diagram',
+          svg: diagram.svg,
+          aiGenerated: true,
+        },
+      ];
+      if (diagram.caption) {
+        added.push({
+          id: createElementId(),
+          type: 'text',
+          x: Math.round(targetX + 8),
+          y: Math.round(targetY + 306),
+          text: String(diagram.caption).trim(),
+          color: backgroundRef.current === 'dark' ? '#e2e8f0' : '#0f172a',
+          size: 3,
+          aiGenerated: true,
+        });
+      }
+
+      const next = [...elementsRef.current, ...added];
+      elementsRef.current = next;
+      baseDirtyRef.current = true;
+      setElements(next);
+      setRedoStack([]);
+      added.forEach((el) => {
+        if (activeBoardKey) {
+          socketService.emit('board:element:add', { boardId: activeBoardKey, element: el });
+        }
+      });
+      scheduleAutoSave(next);
+      toast.success(`Visual "${diagram.title || 'Diagram'}" streamed onto board`);
+    },
+    [activeBoardKey, scheduleAutoSave]
+  );
+
+  // Live progressive streaming handler: draws each AI node, label, arrow & SVG onto the board in real time!
+  const handleAiBoardStreamEvent = useCallback(
+    (eventName, data) => {
+      if (!canEditRef.current || !data) return;
+
+      const appendLiveElements = (batch) => {
+        if (!batch || batch.length === 0) return;
+        const next = [...elementsRef.current, ...batch];
+        elementsRef.current = next;
+        baseDirtyRef.current = true;
+        setElements(next);
+        setRedoStack([]);
+        if (activeBoardKey) {
+          batch.forEach((el) => {
+            socketService.emit('board:element:add', { boardId: activeBoardKey, element: el });
+          });
+        }
+      };
+
+      if (eventName === 'board_stream_svg') {
+        handlePlaceSvgOnBoard(data);
+        return;
+      }
+
+      const moveAiCursorToElement = (el, label = 'Desk AI sketching') => {
+        if (!el) return;
+        let cx = el.x ?? el.x1 ?? 0;
+        let cy = el.y ?? el.y1 ?? 0;
+        if (el.type === 'pen' || el.type === 'highlighter') {
+          const pts = el.points || [];
+          const last = pts[pts.length - 1];
+          if (last) {
+            cx = last.x;
+            cy = last.y;
+          }
+        } else if (el.x2 !== undefined && el.y2 !== undefined) {
+          cx = el.x2;
+          cy = el.y2;
+        }
+        aiCursorRef.current = { x: cx, y: cy, label, expiresAt: performance.now() + 2400 };
+        scheduleRender();
+        if (aiCursorTimerRef.current) clearTimeout(aiCursorTimerRef.current);
+        aiCursorTimerRef.current = setTimeout(() => {
+          aiCursorRef.current = null;
+          scheduleRender();
+        }, 2450);
+      };
+
+      // Unified live autonomous board_op handler: sketch_start, add, move, update, delete, sketch_done
+      if (eventName === 'board_op') {
+        const op = data.op;
+        if (op === 'sketch_start') {
+          const cam = cameraRef.current;
+          const { width: viewW, height: viewH } = viewSizeRef.current;
+          const ctx = canvasRef.current?.getContext('2d');
+          const els = elementsRef.current || [];
+
+          // Keep sketches safely below top Board Title + Colors pills and clear of bottom toolbar
+          let originX = (Math.max(150, viewW * 0.14) - cam.x) / (cam.zoom || 1);
+          let originY = (Math.max(125, viewH * 0.18) - cam.y) / (cam.zoom || 1);
+          if (els.length > 0 && ctx) {
+            const gb = getGroupBounds(els, ctx);
+            originX = gb.maxX + 80;
+            originY = Math.max(originY, gb.minY);
+          }
+          aiStreamSessionRef.current = {
+            sketchId: data.sketchId,
+            originX: Math.round(originX),
+            originY: Math.round(originY),
+            nodeCenters: new Map(),
+          };
+          return;
+        }
+
+        if (op === 'add' && data.element) {
+          let sess = aiStreamSessionRef.current;
+          if (!sess || (data.sketchId && sess.sketchId !== data.sketchId)) {
+            const cam = cameraRef.current;
+            const { width: viewW, height: viewH } = viewSizeRef.current;
+            const ctx = canvasRef.current?.getContext('2d');
+            const els = elementsRef.current || [];
+            let originX = (Math.max(150, viewW * 0.14) - cam.x) / (cam.zoom || 1);
+            let originY = (Math.max(125, viewH * 0.18) - cam.y) / (cam.zoom || 1);
+            if (els.length > 0 && ctx) {
+              const gb = getGroupBounds(els, ctx);
+              originX = gb.maxX + 80;
+              originY = Math.max(originY, gb.minY);
+            }
+            sess = {
+              sketchId: data.sketchId || `sketch_${Date.now()}`,
+              originX: Math.round(originX),
+              originY: Math.round(originY),
+              nodeCenters: new Map(),
+            };
+            aiStreamSessionRef.current = sess;
+          }
+
+          let el = data.localCoords
+            ? translateElement(data.element, sess.originX, sess.originY)
+            : { ...data.element };
+
+          // Keep text readable on dark chalkboard mode automatically
+          if (el.type === 'text' && backgroundRef.current === 'dark' && el.color === '#0f172a') {
+            el = { ...el, color: '#f8fafc' };
+          }
+
+          // Deduplicate by ID & enqueue into smooth 55ms live-drawing queue so user watches Desk AI sketch!
+          if (elementsRef.current.some((existing) => existing.id === el.id)) return;
+          aiOpQueueRef.current.push(el);
+          if (!aiOpQueueTimerRef.current) {
+            const drainNext = () => {
+              const nextEl = aiOpQueueRef.current.shift();
+              if (!nextEl) {
+                aiOpQueueTimerRef.current = null;
+                scheduleAutoSave(elementsRef.current);
+                return;
+              }
+              if (!elementsRef.current.some((existing) => existing.id === nextEl.id)) {
+                appendLiveElements([nextEl]);
+                moveAiCursorToElement(nextEl, `Desk AI · ${nextEl.type}`);
+              }
+              aiOpQueueTimerRef.current = setTimeout(drainNext, 55);
+            };
+            drainNext();
+          }
+          return;
+        }
+
+        if (op === 'replace_all' && Array.isArray(data.elements)) {
+          const next = data.elements;
+          elementsRef.current = next;
+          baseDirtyRef.current = true;
+          setElements(next);
+          if (activeBoardKey) {
+            socketService.emit('board:sync', { boardId: activeBoardKey, elements: next });
+          }
+          scheduleAutoSave(next);
+          toast.success('Reviewer Agent cleaned up board overlaps!');
+          return;
+        }
+
+        if (op === 'move' && Array.isArray(data.elementIds)) {
+          const moveSet = new Set(data.elementIds);
+          const dx = Number(data.dx) || 0;
+          const dy = Number(data.dy) || 0;
+          const next = elementsRef.current.map((el) =>
+            moveSet.has(el.id) ? translateElement(el, dx, dy) : el
+          );
+          elementsRef.current = next;
+          baseDirtyRef.current = true;
+          setElements(next);
+          if (activeBoardKey) {
+            socketService.emit('board:sync', { boardId: activeBoardKey, elements: next });
+          }
+          const movedSample = next.find((el) => moveSet.has(el.id));
+          moveAiCursorToElement(movedSample, 'Desk AI moved');
+          scheduleAutoSave(next);
+          return;
+        }
+
+        if (op === 'update' && Array.isArray(data.updates)) {
+          const patchMap = new Map(data.updates.map((u) => [u.id, u]));
+          const next = elementsRef.current.map((el) => {
+            const p = patchMap.get(el.id);
+            return p ? { ...el, ...p } : el;
+          });
+          elementsRef.current = next;
+          baseDirtyRef.current = true;
+          setElements(next);
+          if (activeBoardKey) {
+            socketService.emit('board:sync', { boardId: activeBoardKey, elements: next });
+          }
+          const updatedSample = next.find((el) => patchMap.has(el.id));
+          moveAiCursorToElement(updatedSample, 'Desk AI updated');
+          scheduleAutoSave(next);
+          return;
+        }
+
+        if (op === 'delete' && Array.isArray(data.elementIds)) {
+          const rmSet = new Set(data.elementIds);
+          const next = elementsRef.current.filter((el) => !rmSet.has(el.id));
+          elementsRef.current = next;
+          baseDirtyRef.current = true;
+          selectedIdsRef.current = selectedIdsRef.current.filter((id) => !rmSet.has(id));
+          setElements(next);
+          setSelectedIds(selectedIdsRef.current);
+          if (activeBoardKey) {
+            socketService.emit('board:sync', { boardId: activeBoardKey, elements: next });
+          }
+          scheduleAutoSave(next);
+          return;
+        }
+
+        if (op === 'sketch_done') {
+          aiStreamSessionRef.current = null;
+          scheduleAutoSave(elementsRef.current);
+          return;
+        }
+        return;
+      }
+
+      if (eventName === 'board_stream_start') {
+        const cam = cameraRef.current;
+        const { width: viewW, height: viewH } = viewSizeRef.current;
+        const ctx = canvasRef.current?.getContext('2d');
+        const els = elementsRef.current || [];
+
+        let originX = (viewW * 0.24 - cam.x) / (cam.zoom || 1);
+        let originY = (viewH * 0.22 - cam.y) / (cam.zoom || 1);
+        if (els.length > 0 && ctx) {
+          const gb = getGroupBounds(els, ctx);
+          originX = gb.maxX + 64;
+          originY = gb.minY;
+        }
+
+        aiStreamSessionRef.current = {
+          streamId: data.streamId,
+          originX: Math.round(originX),
+          originY: Math.round(originY),
+          nodeCenters: new Map(),
+        };
+
+        if (data.title) {
+          appendLiveElements([
+            {
+              id: createElementId(),
+              type: 'text',
+              x: Math.round(originX),
+              y: Math.round(originY - 38),
+              text: String(data.title).trim(),
+              color: backgroundRef.current === 'dark' ? '#e0f2fe' : '#0f172a',
+              size: 5,
+              aiGenerated: true,
+            },
+          ]);
+        }
+        return;
+      }
+
+      if (eventName === 'board_stream_node') {
+        const sess = aiStreamSessionRef.current;
+        const node = data.node;
+        if (!sess || !node) return;
+        const nx = Math.round(sess.originX + (Number(node.x) || 0));
+        const ny = Math.round(sess.originY + (Number(node.y) || 0));
+        const nw = Math.round(Number(node.width) || 170);
+        const nh = Math.round(Number(node.height) || 72);
+        sess.nodeCenters.set(node.id, {
+          cx: nx + nw / 2,
+          cy: ny + nh / 2,
+          x1: nx,
+          y1: ny,
+          x2: nx + nw,
+          y2: ny + nh,
+        });
+
+        const batch = [];
+        if (node.shape === 'sticky') {
+          batch.push({
+            id: createElementId(),
+            type: 'sticky',
+            x: nx,
+            y: ny,
+            text: String(node.label || '').trim(),
+            color: '#0f172a',
+            bgColor: node.bgColor || '#e0f2fe',
+            size: 4,
+            aiGenerated: true,
+          });
+        } else if (node.shape === 'text') {
+          batch.push({
+            id: createElementId(),
+            type: 'text',
+            x: nx,
+            y: ny,
+            text: String(node.label || '').trim(),
+            color: backgroundRef.current === 'dark' && node.color === '#0f172a' ? '#ffffff' : node.color || '#2563eb',
+            size: 4,
+            aiGenerated: true,
+          });
+        } else {
+          batch.push({
+            id: createElementId(),
+            type: node.shape === 'circle' ? 'circle' : 'rect',
+            x1: nx,
+            y1: ny,
+            x2: nx + nw,
+            y2: ny + nh,
+            color: node.color || '#2563eb',
+            size: 3,
+            aiGenerated: true,
+          });
+          batch.push({
+            id: createElementId(),
+            type: 'text',
+            x: nx + 14,
+            y: ny + Math.max(12, Math.round(nh / 2 - 12)),
+            text: String(node.label || '').trim(),
+            color: backgroundRef.current === 'dark' ? '#f8fafc' : '#0f172a',
+            size: 3,
+            aiGenerated: true,
+          });
+        }
+        appendLiveElements(batch);
+        return;
+      }
+
+      if (eventName === 'board_stream_arrow') {
+        const sess = aiStreamSessionRef.current;
+        const arr = data.arrow;
+        if (!sess || !arr) return;
+        const from = sess.nodeCenters.get(arr.from);
+        const to = sess.nodeCenters.get(arr.to);
+        if (!from || !to) return;
+        const angle = Math.atan2(to.cy - from.cy, to.cx - from.cx);
+        const padFrom = Math.min((from.x2 - from.x1) / 2, (from.y2 - from.y1) / 2) + 6;
+        const padTo = Math.min((to.x2 - to.x1) / 2, (to.y2 - to.y1) / 2) + 8;
+        const x1 = Math.round(from.cx + Math.cos(angle) * padFrom);
+        const y1 = Math.round(from.cy + Math.sin(angle) * padFrom);
+        const x2 = Math.round(to.cx - Math.cos(angle) * padTo);
+        const y2 = Math.round(to.cy - Math.sin(angle) * padTo);
+
+        const batch = [
+          {
+            id: createElementId(),
+            type: 'arrow',
+            x1,
+            y1,
+            x2,
+            y2,
+            color: arr.color || '#6366f1',
+            size: 3,
+            aiGenerated: true,
+          },
+        ];
+        if (arr.label) {
+          batch.push({
+            id: createElementId(),
+            type: 'text',
+            x: Math.round((x1 + x2) / 2 - 20),
+            y: Math.round((y1 + y2) / 2 - 22),
+            text: String(arr.label).trim(),
+            color: arr.color || '#6366f1',
+            size: 3,
+            aiGenerated: true,
+          });
+        }
+        appendLiveElements(batch);
+        return;
+      }
+
+      if (eventName === 'board_stream_done') {
+        aiStreamSessionRef.current = null;
+        scheduleAutoSave(elementsRef.current);
+      }
+    },
+    [activeBoardKey, handlePlaceSvgOnBoard, scheduleAutoSave, scheduleRender]
+  );
+
+  // Re-render canvas automatically whenever an async SVG diagram image finishes decoding
+  useEffect(() => {
+    const onSvgLoaded = () => {
+      baseDirtyRef.current = true;
+      scheduleRender();
+    };
+    svgLoadListeners.add(onSvgLoaded);
+    return () => {
+      svgLoadListeners.delete(onSvgLoaded);
+    };
+  }, [scheduleRender]);
+
+  useEffect(
+    () => () => {
+      if (aiHighlightTimerRef.current) clearTimeout(aiHighlightTimerRef.current);
+      if (aiCursorTimerRef.current) clearTimeout(aiCursorTimerRef.current);
+      if (aiOpQueueTimerRef.current) clearTimeout(aiOpQueueTimerRef.current);
+    },
+    []
+  );
+
   const inlineFontSize = Math.max(16, strokeSize * 5);
   const inlineTextColor = background === 'dark' && color === '#0f172a' ? '#ffffff' : color;
   const activeRemoteUsers = Object.values(remoteCursors);
@@ -2050,12 +3037,56 @@ export default function WhiteboardCanvas({
 
         {/* Direct Inline Blinking-Cursor Text / Note Editor (Infinite World-Projected, NO Box!) */}
         {inlineEditor && inlineScreenPos && (
-          <textarea
-            ref={inlineInputRef}
-            className="board-inline-input"
-            value={inlineEditor.value}
-            onChange={(e) => setInlineEditor((prev) => ({ ...prev, value: e.target.value }))}
-            onBlur={() => commitInlineEditor(inlineEditor)}
+          <>
+            {inlineSelectedText && activeBoardKey && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `${Math.max(12, inlineScreenPos.x)}px`,
+                  top: `${Math.max(12, inlineScreenPos.y - 38)}px`,
+                  zIndex: 45,
+                }}
+                onMouseDown={(e) => e.preventDefault()}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    const picked = inlineSelectedText;
+                    const parent = inlineEditor.value || '';
+                    const isWord = !/\s/.test(picked);
+                    commitInlineEditor(inlineEditor);
+                    aiOverlayRef.current?.askFocusedText(picked, {
+                      parentText: parent,
+                      source: isWord ? 'board_word' : 'board_sentence',
+                    });
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs font-bold shadow-lg flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <FiZap size={12} />
+                  <span>
+                    Explain &ldquo;{inlineSelectedText.length > 26 ? `${inlineSelectedText.slice(0, 26)}…` : inlineSelectedText}&rdquo; Visually
+                  </span>
+                </button>
+              </div>
+            )}
+            <textarea
+              ref={inlineInputRef}
+              className="board-inline-input"
+              value={inlineEditor.value}
+              onChange={(e) => {
+                const ta = e.target;
+                ta.style.height = 'auto';
+                ta.style.height = `${ta.scrollHeight}px`;
+                setInlineEditor((prev) => ({ ...prev, value: ta.value }));
+              }}
+              onSelect={(e) => {
+                const ta = e.target;
+                const s = ta.selectionStart;
+                const end = ta.selectionEnd;
+                const sub = s !== end ? String(ta.value.slice(s, end)).trim() : '';
+                setInlineSelectedText(sub.slice(0, 240));
+              }}
+              onBlur={() => commitInlineEditor(inlineEditor)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
@@ -2092,7 +3123,8 @@ export default function WhiteboardCanvas({
               fontWeight: inlineEditor.type === 'sticky' ? 500 : 600,
               zIndex: 35,
             }}
-          />
+            />
+          </>
         )}
 
         {/* Remote Live Laser Pointers (Projected onto Infinite Canvas) */}
@@ -2318,10 +3350,11 @@ export default function WhiteboardCanvas({
         </div>
       </div>
 
-      {/* 2. TOP-LEFT FLOATING COLOR CHOOSER UPON THE BOARD */}
+      {/* 2. TOP-LEFT FLOATING COLOR CHOOSER UPON THE BOARD (100% clear of Board Title & AI Circle!) */}
       {canEdit && (
         <div className="absolute top-[64px] left-3 z-30">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl glass-overlay">
+          <div className="pointer-events-auto">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl glass-overlay">
             <button
               type="button"
               onClick={() => setColorPickerOpen((o) => !o)}
@@ -2436,6 +3469,25 @@ export default function WhiteboardCanvas({
               </div>
             </div>
           )}
+          </div>
+        </div>
+      )}
+
+      {/* 2B. BOTTOM-LEFT ROUND DESK AI CIRCLE (opens full chat only on click, shrinks to circle on Ask AI) */}
+      {activeBoardKey && (
+        <div className="absolute bottom-16 md:bottom-[60px] left-3 z-40 pointer-events-none">
+          <BoardAiOverlay
+            ref={aiOverlayRef}
+            boardId={activeBoardKey}
+            selectedCount={selectedIds.length}
+            canEdit={canEdit}
+            captureBoardForAi={captureBoardForAi}
+            onHighlightElements={handleHighlightElements}
+            onBoardStreamEvent={handleAiBoardStreamEvent}
+            onPinToBoard={handlePinAiToBoard}
+            onDrawBoardDiagram={handleDrawAiDiagramOnBoard}
+            onPlaceSvgOnBoard={handlePlaceSvgOnBoard}
+          />
         </div>
       )}
 
@@ -2471,9 +3523,119 @@ export default function WhiteboardCanvas({
       {/* 4. BOTTOM FLOATING STACK UPON THE BOARD (Selection Pill + Marker Dock + Complete Feature Strip) */}
       {canEdit ? (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[96%] flex flex-col items-center gap-1.5">
+          {/* Word & 1-Sentence Visual Drill-Down Picker for Selected Board Text / Sticky Notes / Labeled Shapes */}
+          {selectedIds.length > 0 && wordPickerOpen && (() => {
+            const selTextEls = elements.filter(
+              (el) => selectedIds.includes(el.id) && Boolean(el.text || el.label)
+            );
+            const combined = selTextEls.map((el) => String(el.text || el.label || '').trim()).join('\n').trim();
+            if (!combined) return null;
+            const sentences = combined
+              .split(/(?<=[.!?])\s+|\n+/)
+              .map((s) => s.trim())
+              .filter((s) => s.length >= 2)
+              .slice(0, 6);
+            const words = Array.from(
+              new Set(
+                combined
+                  .split(/\s+/)
+                  .map((w) => w.replace(/^[,.;:!?()"'[\]]+|[,.;:!?()"'[\]]+$/g, '').trim())
+                  .filter((w) => w.length >= 2)
+              )
+            ).slice(0, 24);
+            return (
+              <div className="max-w-xl rounded-2xl glass-overlay shadow-xl p-2.5 space-y-2 border border-sky-300/60 dark:border-sky-500/30">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1">
+                    <FiZap size={11} className="text-sky-600" />
+                    <span>Tap any 1 word or 1 sentence to explain visually</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setWordPickerOpen(false)}
+                    className="p-0.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  >
+                    <FiX size={12} />
+                  </button>
+                </div>
+
+                {sentences.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {sentences.map((sent, i) => (
+                      <button
+                        key={`s_${i}`}
+                        type="button"
+                        onClick={() => {
+                          setWordPickerOpen(false);
+                          aiOverlayRef.current?.askFocusedText(sent, {
+                            parentText: combined,
+                            source: 'board_sentence',
+                          });
+                        }}
+                        className="px-2.5 py-1 rounded-xl bg-sky-500/12 hover:bg-sky-600 hover:text-white text-sky-900 dark:text-sky-200 text-[11px] font-semibold text-left transition-colors max-w-full truncate"
+                        title={`Explain sentence: ${sent}`}
+                      >
+                        &ldquo;{sent.length > 64 ? `${sent.slice(0, 64)}…` : sent}&rdquo;
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {words.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-200/70 dark:border-white/10">
+                    {words.map((word) => (
+                      <button
+                        key={word}
+                        type="button"
+                        onClick={() => {
+                          setWordPickerOpen(false);
+                          aiOverlayRef.current?.askFocusedText(word, {
+                            parentText: combined,
+                            source: 'board_word',
+                          });
+                        }}
+                        className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 hover:bg-blue-600 hover:text-white border border-slate-200 dark:border-white/15 text-slate-800 dark:text-slate-100 text-[11px] font-bold transition-colors"
+                      >
+                        {word}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* Selection Quick-Action Pill */}
           {selectedIds.length > 0 && (
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full glass-overlay shadow-lg">
+              {activeBoardKey && (
+                <button
+                  type="button"
+                  onClick={() => aiOverlayRef.current?.askSelection()}
+                  className="px-2.5 py-1 rounded-full bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm"
+                  title="Ask Desk AI to explain the selected elements visually"
+                >
+                  <FiZap size={11} />
+                  <span>Explain Visually</span>
+                </button>
+              )}
+              {activeBoardKey &&
+                elements.some(
+                  (el) => selectedIds.includes(el.id) && Boolean(el.text || el.label)
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() => setWordPickerOpen((v) => !v)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                      wordPickerOpen
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/25'
+                    }`}
+                    title="Pick a single word or 1 sentence from the selected text to explain visually"
+                  >
+                    Pick Word / Sentence
+                  </button>
+                )}
               {elements.length > selectedIds.length && (
                 <button
                   type="button"

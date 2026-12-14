@@ -12,3 +12,5 @@ Complete technical specifications for the **VideoStream Pro** backend server (No
 | `05-PERFORMANCE-OPTIMIZATION.md` | Indexing, Redis caching, compression, and scaling strategies |
 | `06-POSTGRESQL-SCHEMA.md` | Relational PostgreSQL database design |
 | `08-PRISMA-ORM-SCHEMA.md` | Prisma ORM schema reference (live schema lives at `backend/prisma/schema.prisma`) |
+| `09-AI-BOARD-AGENT-ANTHROPIC.md` | Board AI Teaching Agent using `@anthropic-ai/sdk` via OpenRouter (Claude Vision, SSE streaming, Prisma history, Socket.io sharing, and rate limits) |
+| `10-AI-AGENT-HARNESS-GUARDRAILS-MEMORY.md` | Bounded ReAct agent harness, allowlisted tool registry, 4-layer tool/input/output guardrails, 6-layer context manager, multi-tier memory, and eval harness |

@@ -121,6 +121,15 @@ VideoStream Pro is a comprehensive web-based platform that enables users to make
   - Live sharing during streams and video/group calls
   - Export to PNG and presenter/collaborative permission modes
 
+#### 12-BOARD-AI-AGENT.md
+- **Purpose**: Anthropic SDK + OpenRouter multimodal AI Teaching Agent on the interactive board
+- **Contents**:
+  - AI Prompt Bar anchored directly below the Header search box on board routes
+  - Offscreen high-contrast canvas snapshot capture (Selection, Visible View, or Full Board) + structured element context
+  - Real-time SSE streaming explanations with Markdown & KaTeX math formula rendering
+  - Multi-turn follow-ups, one-click Pin to Board (`sticky` / `text`), and Socket.io audience sharing
+  - Live agent harness step telemetry, canvas element highlighting, board/user memory drawer, and strict Markdown/KaTeX output guardrails
+
 ## Quick Reference
 
 ### Key Features

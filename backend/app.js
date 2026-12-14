@@ -8,6 +8,7 @@ const path = require('path');
 
 const { checkDatabaseHealth } = require('./config/prisma');
 const { isRedisConnected } = require('./config/redis');
+const { isAiConfigured, getAnthropicConfig } = require('./config/anthropic');
 const { errorHandler } = require('./middleware/errorHandler.middleware');
 const { apiRateLimiter } = require('./middleware/rateLimiter.middleware');
 const { generateRequestId } = require('./utils/ids');
@@ -45,7 +46,19 @@ const createApp = () => {
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     })
   );
-  app.use(compression());
+  app.use(
+    compression({
+      filter: (req, res) => {
+        if (
+          req.headers.accept?.includes('text/event-stream') ||
+          String(res.getHeader('Content-Type') || '').includes('text/event-stream')
+        ) {
+          return false;
+        }
+        return compression.filter(req, res);
+      },
+    })
+  );
   if (process.env.NODE_ENV !== 'test') {
     app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
   }
@@ -85,6 +98,9 @@ const createApp = () => {
       environment: process.env.NODE_ENV || 'development',
       database: dbHealthy ? 'Connected (PostgreSQL + Prisma)' : 'Disconnected',
       redis: isRedisConnected() ? 'Connected' : 'In-Memory Fallback',
+      aiAgent: isAiConfigured()
+        ? `Ready (${getAnthropicConfig().provider}: ${getAnthropicConfig().model})`
+        : 'Disabled (No API Key)',
       version: pkg.version,
     });
   });
