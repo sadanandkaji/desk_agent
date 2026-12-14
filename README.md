@@ -4,7 +4,7 @@
 
 A high-performance, real-time **AI-Powered Interactive Teaching Board, Video & Group Calling, Live Streaming, and Messaging** workspace built with **React, Tailwind CSS, WebRTC, Node.js, Express 5, PostgreSQL, Prisma ORM, Redis, Socket.io, and the Anthropic SDK via OpenRouter**.
 
-![Desk — Interactive Teaching Board by KapardinLabs](docs/images/desk-board.jpg)
+![Desk — AI-Powered Interactive Teaching Board by KapardinLabs](docs/images/desk-board.jpg)
 
 ---
 
