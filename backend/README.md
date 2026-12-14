@@ -1,6 +1,6 @@
-# VideoStream Pro - Backend
+# Desk — Backend (KapardinLabs)
 
-Node.js + Express 5 + PostgreSQL + Prisma ORM + Socket.io + Redis (with in-memory fallback) backend server for VideoStream Pro.
+Node.js + Express 5 + PostgreSQL + Prisma ORM + Socket.io + Redis (with in-memory fallback) backend server for **Desk** by **KapardinLabs**.
 
 ## Quick Start
 

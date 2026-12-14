@@ -76,64 +76,51 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-[100dvh] w-full flex items-center justify-center p-4 overflow-hidden relative bg-gradient-to-br from-slate-100 via-blue-50 to-purple-100 dark:from-slate-950 dark:via-slate-900 dark:to-purple-950">
+    <div className="min-h-[100dvh] w-full flex items-center justify-center p-4 overflow-hidden relative">
+      {/* Ambient Liquid Droplets */}
+      <div className="droplet-backdrop" aria-hidden="true">
+        <div className="droplet-orb droplet-orb-1" />
+        <div className="droplet-orb droplet-orb-2" />
+        <div className="droplet-orb droplet-orb-3" />
+      </div>
+
       {/* Theme Toggle */}
       <button
         type="button"
         onClick={toggleTheme}
-        className="fixed top-4 right-4 z-20 p-2.5 rounded-xl bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 shadow-md hover:scale-105 transition-all"
+        className="fixed top-4 right-4 z-20 p-3 rounded-full glass-pill text-slate-700 dark:text-amber-300 hover:scale-105 transition-all"
         title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
         aria-label="Toggle theme"
       >
         {isDark ? <FiSun size={20} /> : <FiMoon size={20} />}
       </button>
 
-      <div
-        className="absolute top-0 left-0 w-72 sm:w-96 h-72 sm:h-96 rounded-full blur-3xl opacity-30 pointer-events-none"
-        style={{
-          background: 'radial-gradient(circle, rgba(59, 130, 246, 0.4) 0%, transparent 70%)',
-          transform: 'translate(-50%, -50%)',
-        }}
-      />
-      <div
-        className="absolute bottom-0 right-0 w-72 sm:w-96 h-72 sm:h-96 rounded-full blur-3xl opacity-30 pointer-events-none"
-        style={{
-          background: 'radial-gradient(circle, rgba(168, 85, 247, 0.4) 0%, transparent 70%)',
-          transform: 'translate(50%, 50%)',
-        }}
-      />
-
       <div className="w-full max-w-md z-10 animate-slideInUp">
         {/* Header Section */}
-        <div className="text-center mb-8 sm:mb-10">
-          <div
-            className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full mb-4 shadow-lg"
-            style={{
-              background: 'linear-gradient(135deg, rgb(59, 130, 246), rgb(168, 85, 247))',
-            }}
-          >
+        <div className="text-center mb-8 sm:mb-9">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-3xl mb-4 bg-gradient-to-br from-sky-400 via-blue-600 to-purple-600 glass-droplet-btn">
             <svg className="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 24 24">
               <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
             </svg>
           </div>
           <h1
-            className="text-3xl sm:text-4xl font-bold mb-2"
+            className="text-3xl sm:text-4xl font-extrabold tracking-tight mb-1.5"
             style={{
-              background: 'linear-gradient(to right, rgb(59, 130, 246), rgb(147, 51, 234), rgb(236, 72, 153))',
+              background: 'linear-gradient(to right, rgb(56, 189, 248), rgb(99, 102, 241), rgb(236, 72, 153))',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
               backgroundClip: 'text',
             }}
           >
-            VideoStream
+            Desk
           </h1>
-          <p className="text-sm font-medium text-slate-600 dark:text-gray-400">
-            Pro Edition - Video Calls &amp; Live Streaming
+          <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
+            from KapardinLabs — Collaborative Board, Calls &amp; Live Streaming
           </p>
         </div>
 
-        {/* Main Card */}
-        <div className="rounded-2xl p-6 sm:p-8 space-y-6 border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-800/70 backdrop-blur-xl shadow-2xl">
+        {/* Main Glass Droplet Card */}
+        <div className="glass-panel rounded-3xl p-6 sm:p-8 space-y-6">
           {twoFAState ? (
             <form onSubmit={handleVerify2FA} className="space-y-5">
               <div className="flex items-center space-x-3">
@@ -284,7 +271,7 @@ export default function LoginPage() {
                     <div className="w-full border-t border-gray-600/50" />
                   </div>
                   <div className="relative flex justify-center text-xs">
-                    <span className="px-2 text-gray-500 bg-slate-800">New to VideoStream?</span>
+                    <span className="px-2 text-gray-500 bg-slate-800">New to Desk?</span>
                   </div>
                 </div>
 
@@ -301,7 +288,7 @@ export default function LoginPage() {
         </div>
 
         <div className="mt-8 text-center text-xs text-gray-500">
-          <p>&copy; {new Date().getFullYear()} VideoStream Pro. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} Desk by KapardinLabs. All rights reserved.</p>
         </div>
       </div>
     </div>

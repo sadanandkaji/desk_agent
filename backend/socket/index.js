@@ -8,6 +8,8 @@ const callService = require('../services/call.service');
 const onlineUsers = new Map();
 // Map<callId, Map<userId, { userId, username, displayName }>>
 const callRooms = new Map();
+// Map<streamId, { boardId, active, sharedBy }>
+const activeStreamBoards = new Map();
 
 const getOnlineUserIds = () => Array.from(onlineUsers.keys());
 
@@ -261,6 +263,17 @@ const initSocket = (io) => {
         username: socket.user.username,
       });
       io.to(`stream:${streamId}`).emit('stream:viewers', { streamId, viewerCount });
+
+      // If streamer is actively sharing a teaching board, notify joining viewer immediately
+      const sharedBoard = activeStreamBoards.get(streamId);
+      if (sharedBoard && sharedBoard.active) {
+        socket.emit('stream:board:share', {
+          streamId,
+          boardId: sharedBoard.boardId,
+          active: true,
+          sharedBy: sharedBoard.sharedBy,
+        });
+      }
     });
 
     socket.on('stream:leave', async ({ streamId } = {}) => {
@@ -282,6 +295,94 @@ const initSocket = (io) => {
         username: socket.user.username,
         message: String(message).slice(0, 500),
         timestamp: new Date().toISOString(),
+      });
+    });
+
+    // =========================================================================
+    // INTERACTIVE TEACHING WHITEBOARD (REAL-TIME COLLABORATION & STREAM SHARING)
+    // =========================================================================
+
+    socket.on('board:join', ({ boardId } = {}) => {
+      if (!boardId) return;
+      socket.join(`board:${boardId}`);
+      socket.to(`board:${boardId}`).emit('board:user-joined', {
+        boardId,
+        userId,
+        username: socket.user.username,
+      });
+    });
+
+    socket.on('board:leave', ({ boardId } = {}) => {
+      if (!boardId) return;
+      socket.leave(`board:${boardId}`);
+    });
+
+    socket.on('board:element:add', ({ boardId, element } = {}) => {
+      if (!boardId || !element) return;
+      socket.to(`board:${boardId}`).emit('board:element:add', {
+        boardId,
+        element,
+        userId,
+      });
+    });
+
+    socket.on('board:element:delete', ({ boardId, elementId } = {}) => {
+      if (!boardId || !elementId) return;
+      socket.to(`board:${boardId}`).emit('board:element:delete', {
+        boardId,
+        elementId,
+        userId,
+      });
+    });
+
+    socket.on('board:sync', ({ boardId, elements, background, allowEditing } = {}) => {
+      if (!boardId) return;
+      socket.to(`board:${boardId}`).emit('board:sync', {
+        boardId,
+        elements,
+        background,
+        allowEditing,
+        userId,
+      });
+    });
+
+    socket.on('board:clear', ({ boardId } = {}) => {
+      if (!boardId) return;
+      socket.to(`board:${boardId}`).emit('board:clear', {
+        boardId,
+        userId,
+      });
+    });
+
+    socket.on('board:cursor', ({ boardId, x, y, color, active = true } = {}) => {
+      if (!boardId) return;
+      socket.to(`board:${boardId}`).emit('board:cursor', {
+        boardId,
+        userId,
+        username: socket.user.username,
+        x,
+        y,
+        color,
+        active,
+      });
+    });
+
+    socket.on('stream:board:share', ({ streamId, boardId, active = true } = {}) => {
+      if (!streamId) return;
+      if (active && boardId) {
+        activeStreamBoards.set(streamId, {
+          boardId,
+          active: true,
+          sharedBy: socket.user.username,
+        });
+      } else {
+        activeStreamBoards.delete(streamId);
+      }
+      io.to(`stream:${streamId}`).emit('stream:board:share', {
+        streamId,
+        boardId: active ? boardId : null,
+        active: Boolean(active),
+        sharedBy: socket.user.username,
       });
     });
 

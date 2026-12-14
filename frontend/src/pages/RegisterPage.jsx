@@ -84,24 +84,30 @@ export default function RegisterPage() {
     formData.password === formData.confirmPassword && formData.password.length > 0;
 
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-slate-100 via-purple-50 to-pink-100 dark:from-slate-900 dark:via-purple-900 dark:to-slate-900 flex items-center justify-center p-4 relative">
+    <div className="min-h-[100dvh] flex items-center justify-center p-4 relative overflow-hidden">
+      <div className="droplet-backdrop" aria-hidden="true">
+        <div className="droplet-orb droplet-orb-1" />
+        <div className="droplet-orb droplet-orb-2" />
+        <div className="droplet-orb droplet-orb-3" />
+      </div>
+
       <button
         type="button"
         onClick={toggleTheme}
-        className="fixed top-4 right-4 z-20 p-2.5 rounded-xl bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300 shadow-md hover:scale-105 transition-all"
+        className="fixed top-4 right-4 z-20 p-3 rounded-full glass-pill text-slate-700 dark:text-amber-300 hover:scale-105 transition-all"
         title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
         aria-label="Toggle theme"
       >
         {isDark ? <FiSun size={20} /> : <FiMoon size={20} />}
       </button>
 
-      <div className="w-full max-w-3xl animate-slideInUp">
+      <div className="w-full max-w-3xl z-10 animate-slideInUp">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 mb-4 shadow-lg">
             <FiUser className="text-white" size={28} />
           </div>
-          <h1 className="text-4xl font-bold text-white mb-2">VideoStream Pro</h1>
-          <p className="text-gray-400">Join our community of creators and streamers</p>
+          <h1 className="text-4xl font-bold text-white mb-2">Desk</h1>
+          <p className="text-gray-400">from KapardinLabs — Join our workspace for teaching, calls &amp; live streaming</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">

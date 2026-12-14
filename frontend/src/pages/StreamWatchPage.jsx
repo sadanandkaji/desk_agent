@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { FiEye, FiHeart, FiSend, FiArrowLeft, FiPlay } from 'react-icons/fi';
+import { FiEye, FiHeart, FiSend, FiArrowLeft, FiPlay, FiEdit3 } from 'react-icons/fi';
 import streamService from '../services/streamService';
 import socketService from '../services/socketService';
+import WhiteboardCanvas from '../components/WhiteboardCanvas';
 import toast from 'react-hot-toast';
 
 export default function StreamWatchPage() {
@@ -13,6 +14,8 @@ export default function StreamWatchPage() {
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [loading, setLoading] = useState(true);
+  const [sharedBoardId, setSharedBoardId] = useState(null);
+  const [viewMode, setViewMode] = useState('split'); // 'split' | 'board' | 'video'
 
   useEffect(() => {
     let active = true;
@@ -43,10 +46,20 @@ export default function StreamWatchPage() {
     const onReaction = ({ reactions: count }) => {
       if (typeof count === 'number') setReactions(count);
     };
+    const onBoardShare = ({ boardId, active: isActive, sharedBy }) => {
+      if (isActive && boardId) {
+        setSharedBoardId(boardId);
+        toast.success(`${sharedBy || 'Presenter'} shared a live teaching board!`);
+      } else {
+        setSharedBoardId(null);
+        toast('Presenter closed the teaching board');
+      }
+    };
 
     socketService.on('stream:viewers', onViewers);
     socketService.on('chat:message', onChat);
     socketService.on('stream:reaction', onReaction);
+    socketService.on('stream:board:share', onBoardShare);
 
     return () => {
       active = false;
@@ -54,6 +67,7 @@ export default function StreamWatchPage() {
       socketService.off('stream:viewers', onViewers);
       socketService.off('chat:message', onChat);
       socketService.off('stream:reaction', onReaction);
+      socketService.off('stream:board:share', onBoardShare);
     };
   }, [streamId]);
 
@@ -100,18 +114,53 @@ export default function StreamWatchPage() {
       </Link>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Player & Info */}
+        {/* Player, Live Shared Teaching Board & Info */}
         <div className="lg:col-span-2 space-y-4">
-          <div className="video-surface bg-black rounded-2xl overflow-hidden aspect-video border border-slate-700 flex flex-col items-center justify-center relative">
-            <FiPlay size={56} className="text-purple-400 mb-3" />
-            <p className="text-white font-semibold">{stream.title}</p>
-            <p className="text-xs text-gray-400 mt-1">HLS Playback: {stream.hlsPlaybackUrl}</p>
-            {stream.status === 'active' && (
-              <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-red-600 text-white text-xs font-bold">
-                LIVE
-              </span>
-            )}
-          </div>
+          {sharedBoardId && (
+            <div className="glass-pill rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-sky-500">
+                <FiEdit3 size={16} />
+                <span>Live Teaching Board is Active</span>
+              </div>
+              <div className="flex items-center gap-1">
+                {['split', 'board', 'video'].map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setViewMode(mode)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold capitalize transition-all ${
+                      viewMode === mode
+                        ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/40 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(!sharedBoardId || viewMode !== 'board') && (
+            <div className="video-surface bg-black rounded-3xl overflow-hidden aspect-video border border-slate-700 flex flex-col items-center justify-center relative">
+              <FiPlay size={56} className="text-purple-400 mb-3" />
+              <p className="text-white font-semibold px-4 text-center">{stream.title}</p>
+              <p className="text-xs text-gray-400 mt-1 px-4 text-center break-all">
+                HLS Playback: {stream.hlsPlaybackUrl}
+              </p>
+              {stream.status === 'active' && (
+                <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-red-600 text-white text-xs font-bold">
+                  LIVE
+                </span>
+              )}
+            </div>
+          )}
+
+          {sharedBoardId && viewMode !== 'video' && (
+            <div className="animate-scaleIn">
+              <WhiteboardCanvas boardId={sharedBoardId} readOnly compact />
+            </div>
+          )}
 
           <div className="bg-slate-800/70 border border-slate-700 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>

@@ -1745,6 +1745,28 @@ conversationId: conv_789xyz
 
 ---
 
+# WHITEBOARD ENDPOINTS
+
+## POST /api/boards
+Create a new teaching whiteboard (standalone or attached to a live stream/call room).
+
+## GET /api/boards
+List the current user's boards and public boards.
+
+## GET /api/boards/room/:roomId
+Get or auto-create the shared whiteboard linked to a `streamId` or `callId`.
+
+## GET /api/boards/:boardId
+Get whiteboard details and saved drawing elements.
+
+## PUT /api/boards/:boardId
+Update board title, elements JSON array, background style, or collaborative editing permissions.
+
+## DELETE /api/boards/:boardId
+Delete a whiteboard (owner only).
+
+---
+
 # HEALTH & UTILITY ENDPOINTS
 
 ## GET /health

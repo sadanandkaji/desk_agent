@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { FiHome, FiPhone, FiVideo, FiMessageSquare, FiUser } from 'react-icons/fi';
+import { FiHome, FiPhone, FiVideo, FiMessageSquare, FiEdit3 } from 'react-icons/fi';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import NotificationCenter from './NotificationCenter';
@@ -11,8 +11,8 @@ const mobileNavItems = [
   { label: 'Home', icon: FiHome, href: '/dashboard' },
   { label: 'Calls', icon: FiPhone, href: '/calls' },
   { label: 'Streams', icon: FiVideo, href: '/streams' },
+  { label: 'Board', icon: FiEdit3, href: '/board' },
   { label: 'Chat', icon: FiMessageSquare, href: '/messages' },
-  { label: 'Profile', icon: FiUser, href: '/profile' },
 ];
 
 export default function Layout() {
@@ -22,17 +22,15 @@ export default function Layout() {
   const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
   const location = useLocation();
 
-  // Keep sidebar responsive on window resize
   useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth >= 1024) {
-        setSidebarOpen(true);
-      } else {
-        setSidebarOpen(false);
-      }
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handleChange = (e) => setSidebarOpen(e.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  const handleMenuClick = useCallback(() => {
+    setSidebarOpen((prev) => !prev);
   }, []);
 
   if (!isAuthenticated) {
@@ -43,23 +41,36 @@ export default function Layout() {
     location.pathname === path || location.pathname.startsWith(`${path}/`);
 
   return (
-    <div className="flex h-[100dvh] w-screen bg-slate-100 dark:bg-gray-900 overflow-hidden">
-      <Sidebar open={sidebarOpen} setOpen={setSidebarOpen} />
+    <div className="relative flex h-[100dvh] w-screen overflow-hidden">
+      {/* Ambient Liquid Droplet Backdrop */}
+      <div className="droplet-backdrop" aria-hidden="true">
+        <div className="droplet-orb droplet-orb-1" />
+        <div className="droplet-orb droplet-orb-2" />
+        <div className="droplet-orb droplet-orb-3" />
+      </div>
 
-      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-        <Header onMenuClick={() => setSidebarOpen((prev) => !prev)} />
+      {/* Floating Glass Sidebar */}
+      <div className="relative z-30 flex">
+        <Sidebar open={sidebarOpen} setOpen={setSidebarOpen} />
+      </div>
 
-        <main className="flex-1 overflow-y-auto overflow-x-hidden">
+      {/* Main Content Shell */}
+      <div className="relative z-10 flex-1 flex flex-col overflow-hidden min-w-0">
+        <div className="px-2 sm:px-4 pt-2 sm:pt-3">
+          <Header onMenuClick={handleMenuClick} />
+        </div>
+
+        <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
           <div
             key={location.pathname}
-            className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-24 lg:pb-8 animate-fadeIn"
+            className="max-w-7xl mx-auto px-2.5 sm:px-5 py-4 sm:py-5 pb-24 lg:pb-8 animate-fadeIn"
           >
             <Outlet />
           </div>
         </main>
 
-        {/* Mobile Bottom Navigation Bar */}
-        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md border-t border-slate-200 dark:border-gray-700 px-2 py-1.5">
+        {/* Floating Glass Droplet Mobile Bottom Dock */}
+        <nav className="lg:hidden fixed bottom-3 inset-x-3 z-20 glass-panel rounded-full px-2 py-1.5">
           <div className="flex items-center justify-around">
             {mobileNavItems.map((item) => {
               const Icon = item.icon;
@@ -68,13 +79,13 @@ export default function Layout() {
                 <Link
                   key={item.href}
                   to={item.href}
-                  className={`flex flex-col items-center justify-center px-3 py-1.5 rounded-xl text-[11px] font-medium transition-colors ${
+                  className={`flex flex-col items-center justify-center px-3.5 py-1.5 rounded-full text-[11px] font-semibold transition-all ${
                     active
-                      ? 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/10'
-                      : 'text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md scale-105'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-blue-500 dark:hover:text-white'
                   }`}
                 >
-                  <Icon size={20} className="mb-0.5" />
+                  <Icon size={18} className="mb-0.5" />
                   <span>{item.label}</span>
                 </Link>
               );

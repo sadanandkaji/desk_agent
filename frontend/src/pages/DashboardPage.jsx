@@ -50,14 +50,14 @@ export default function DashboardPage() {
   }, [user?.id]);
 
   const StatCard = ({ icon: Icon, label, value, color }) => (
-    <div className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl p-6 border border-slate-700 hover:border-slate-600 transition-all group hover:shadow-xl">
+    <div className="glass-card rounded-3xl p-5 sm:p-6 transition-all group hover:-translate-y-1">
       <div className="flex items-center justify-between mb-4">
-        <div className={`p-3 rounded-xl ${color} group-hover:scale-110 transition-transform`}>
-          <Icon size={28} className="text-white" />
+        <div className={`p-3.5 rounded-2xl ${color} group-hover:scale-110 transition-transform shadow-md`}>
+          <Icon size={24} className="text-white" />
         </div>
       </div>
-      <p className="text-gray-400 text-sm font-medium mb-1">{label}</p>
-      <p className="text-3xl font-bold text-white">{value ?? 0}</p>
+      <p className="text-gray-400 text-xs sm:text-sm font-medium mb-1">{label}</p>
+      <p className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">{value ?? 0}</p>
     </div>
   );
 
@@ -120,30 +120,30 @@ export default function DashboardPage() {
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         <Link
           to="/call/new"
-          className="bg-gradient-to-br from-blue-600 to-blue-700 rounded-2xl p-6 border border-blue-500/30 hover:border-blue-500/60 transition-all group hover:shadow-xl"
+          className="bg-gradient-to-br from-sky-500/90 via-blue-600/90 to-indigo-600/90 backdrop-blur-xl rounded-3xl p-6 border border-white/30 transition-all group glass-droplet-btn"
         >
           <div className="flex items-start justify-between mb-4">
-            <div className="p-3 bg-blue-500/20 rounded-xl group-hover:scale-110 transition-transform">
-              <FiPhone size={28} className="text-blue-200" />
+            <div className="p-3 bg-white/20 rounded-2xl group-hover:scale-110 transition-transform backdrop-blur-md">
+              <FiPhone size={26} className="text-white" />
             </div>
-            <FiArrowRight className="text-blue-200 group-hover:translate-x-2 transition-transform" size={24} />
+            <FiArrowRight className="text-white/80 group-hover:translate-x-2 transition-transform" size={22} />
           </div>
           <h3 className="font-bold text-white text-lg mb-1">Make a Call</h3>
-          <p className="text-blue-100 text-sm">Start a WebRTC video call with screen sharing</p>
+          <p className="text-blue-100 text-sm">1-to-1 &amp; group WebRTC calls with screen share</p>
         </Link>
 
         <Link
           to="/streams/new"
-          className="bg-gradient-to-br from-purple-600 to-purple-700 rounded-2xl p-6 border border-purple-500/30 hover:border-purple-500/60 transition-all group hover:shadow-xl"
+          className="bg-gradient-to-br from-purple-500/90 via-fuchsia-600/90 to-pink-600/90 backdrop-blur-xl rounded-3xl p-6 border border-white/30 transition-all group glass-droplet-btn"
         >
           <div className="flex items-start justify-between mb-4">
-            <div className="p-3 bg-purple-500/20 rounded-xl group-hover:scale-110 transition-transform">
-              <FiVideo size={28} className="text-purple-200" />
+            <div className="p-3 bg-white/20 rounded-2xl group-hover:scale-110 transition-transform backdrop-blur-md">
+              <FiVideo size={26} className="text-white" />
             </div>
-            <FiArrowRight className="text-purple-200 group-hover:translate-x-2 transition-transform" size={24} />
+            <FiArrowRight className="text-white/80 group-hover:translate-x-2 transition-transform" size={22} />
           </div>
           <h3 className="font-bold text-white text-lg mb-1">Go Live</h3>
           <p className="text-purple-100 text-sm">Broadcast live to your followers</p>
@@ -151,13 +151,13 @@ export default function DashboardPage() {
 
         <Link
           to="/messages"
-          className="bg-gradient-to-br from-pink-600 to-pink-700 rounded-2xl p-6 border border-pink-500/30 hover:border-pink-500/60 transition-all group hover:shadow-xl"
+          className="bg-gradient-to-br from-pink-500/90 via-rose-500/90 to-orange-500/90 backdrop-blur-xl rounded-3xl p-6 border border-white/30 transition-all group glass-droplet-btn"
         >
           <div className="flex items-start justify-between mb-4">
-            <div className="p-3 bg-pink-500/20 rounded-xl group-hover:scale-110 transition-transform">
-              <FiMessageSquare size={28} className="text-pink-200" />
+            <div className="p-3 bg-white/20 rounded-2xl group-hover:scale-110 transition-transform backdrop-blur-md">
+              <FiMessageSquare size={26} className="text-white" />
             </div>
-            <FiArrowRight className="text-pink-200 group-hover:translate-x-2 transition-transform" size={24} />
+            <FiArrowRight className="text-white/80 group-hover:translate-x-2 transition-transform" size={22} />
           </div>
           <h3 className="font-bold text-white text-lg mb-1">Messages</h3>
           <p className="text-pink-100 text-sm">Real-time chat with your audience</p>

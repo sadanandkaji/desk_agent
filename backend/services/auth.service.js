@@ -117,8 +117,8 @@ const register = async ({ email, username, displayName, password }, meta = {}) =
     .createNotification({
       recipientId: user.id,
       type: 'WELCOME',
-      title: 'Welcome to VideoStream Pro!',
-      message: 'Your account has been created. Start a video call or go live anytime.',
+      title: 'Welcome to Desk by KapardinLabs!',
+      message: 'Your account has been created. Open your interactive board, start a call, or go live anytime.',
       priority: 'NORMAL',
     })
     .catch(() => {});

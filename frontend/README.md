@@ -1,6 +1,6 @@
-# VideoStream Pro - Frontend
+# Desk — Frontend (KapardinLabs)
 
-React 18 + Vite + Tailwind CSS + Redux Toolkit frontend for VideoStream Pro (WebRTC video calls, live streaming, real-time messaging, and notifications).
+React 18 + Vite + Tailwind CSS + Redux Toolkit frontend for **Desk** by **KapardinLabs** (Interactive Teaching Board, WebRTC 1-to-1 & Group Calls, Live Streaming, Real-Time Messaging, and Notifications).
 
 ## Configuration
 

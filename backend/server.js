@@ -41,7 +41,7 @@ const start = async () => {
   }
 
   server.listen(PORT, HOST, () => {
-    logger.success(`VideoStream Pro Backend running at http://${HOST}:${PORT} (${process.env.NODE_ENV || 'development'})`);
+    logger.success(`Desk (KapardinLabs) Backend running at http://${HOST}:${PORT} (${process.env.NODE_ENV || 'development'})`);
   });
 };
 

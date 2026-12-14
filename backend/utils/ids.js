@@ -12,6 +12,7 @@ const generateConversationId = () => generatePrefixedId('conv');
 const generateRecordingId = () => generatePrefixedId('rec');
 const generateNotificationId = () => generatePrefixedId('notif');
 const generateEventId = () => generatePrefixedId('evt');
+const generateBoardId = () => generatePrefixedId('board');
 const generateRequestId = () => generatePrefixedId('req');
 
 const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -44,6 +45,7 @@ module.exports = {
   generateRecordingId,
   generateNotificationId,
   generateEventId,
+  generateBoardId,
   generateRequestId,
   hashToken,
   generateBackupCodes,

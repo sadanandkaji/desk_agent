@@ -77,11 +77,12 @@ export default function IncomingCallModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-sm bg-slate-800 border border-slate-600 rounded-2xl p-6 shadow-2xl text-center space-y-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-md p-4 animate-fadeIn">
+      <div className="w-full max-w-sm glass-panel rounded-3xl p-7 shadow-2xl text-center space-y-6 animate-scaleIn">
         <div className="relative mx-auto w-24 h-24">
-          <span className="absolute inset-0 rounded-full bg-green-500/30 animate-ping" />
-          <div className="relative w-24 h-24 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-4xl font-bold shadow-lg">
+          <span className="absolute inset-0 rounded-full bg-sky-400/35 animate-ping" />
+          <span className="absolute -inset-2 rounded-full bg-emerald-400/20 animate-pulse" />
+          <div className="relative w-24 h-24 rounded-full bg-gradient-to-br from-sky-400 via-blue-600 to-purple-600 flex items-center justify-center text-white text-4xl font-bold shadow-xl ring-4 ring-white/40">
             {isGroup ? <FiUsers size={38} /> : callerName.charAt(0).toUpperCase()}
           </div>
         </div>

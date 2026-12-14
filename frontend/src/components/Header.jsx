@@ -83,50 +83,50 @@ export default function Header({ onMenuClick }) {
   const userInitial = (user?.displayName || user?.username || 'U').charAt(0).toUpperCase();
 
   return (
-    <header className="bg-white/90 dark:bg-gray-800/95 backdrop-blur-md border-b border-slate-200 dark:border-gray-700 sticky top-0 z-20">
-      <div className="flex items-center justify-between h-16 px-3 sm:px-6 gap-2 sm:gap-4">
+    <header className="glass-panel rounded-2xl sm:rounded-3xl sticky top-0 z-20">
+      <div className="flex items-center justify-between h-14 sm:h-16 px-3 sm:px-5 gap-2 sm:gap-4">
         <button
           onClick={onMenuClick}
-          className="lg:hidden p-2 rounded-lg text-slate-600 dark:text-gray-400 hover:bg-slate-100 dark:hover:bg-gray-700 hover:text-slate-900 dark:hover:text-white transition-colors"
+          className="lg:hidden p-2 rounded-full glass-pill text-slate-700 dark:text-slate-200 hover:scale-105 transition-all"
           aria-label="Toggle sidebar"
         >
-          <FiMenu size={22} />
+          <FiMenu size={20} />
         </button>
 
-        {/* Search Bar */}
+        {/* Pill Droplet Search Bar */}
         <div ref={containerRef} className="flex-1 max-w-md relative">
           <form onSubmit={handleSearchSubmit} className="relative">
             <input
               type="text"
-              placeholder="Search users, streams..."
+              placeholder="Search users, live streams..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
                 setSearchOpen(true);
               }}
               onFocus={() => setSearchOpen(true)}
-              className="w-full px-3.5 sm:px-4 py-2 pr-9 bg-slate-100 dark:bg-gray-700 border border-slate-200 dark:border-gray-600 rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-gray-400 focus:outline-none focus:border-blue-500"
+              className="w-full px-4 py-2 pr-10 rounded-full text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-400 border"
             />
             <button
               type="submit"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-white"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-300 hover:text-blue-500"
               aria-label="Search"
             >
-              <FiSearch size={18} />
+              <FiSearch size={17} />
             </button>
           </form>
 
           {searchOpen && searchQuery.trim().length >= 2 && (
-            <div className="absolute left-0 right-0 mt-2 bg-white dark:bg-gray-800 border border-slate-200 dark:border-gray-700 rounded-xl shadow-xl z-50 overflow-hidden animate-fadeIn">
+            <div className="absolute left-0 right-0 mt-2.5 glass-panel rounded-2xl z-50 overflow-hidden animate-scaleIn">
               {searching ? (
-                <p className="p-4 text-sm text-slate-500 dark:text-gray-400">Searching...</p>
+                <p className="p-4 text-sm text-slate-500 dark:text-slate-300">Searching...</p>
               ) : searchResults.users.length === 0 && searchResults.streams.length === 0 ? (
-                <p className="p-4 text-sm text-slate-500 dark:text-gray-400">No matches found</p>
+                <p className="p-4 text-sm text-slate-500 dark:text-slate-300">No matches found</p>
               ) : (
-                <div className="max-h-80 overflow-y-auto divide-y divide-slate-200 dark:divide-gray-700">
+                <div className="max-h-80 overflow-y-auto divide-y divide-white/15 dark:divide-white/10">
                   {searchResults.users.length > 0 && (
                     <div className="p-2">
-                      <p className="px-2 py-1 text-xs font-semibold text-slate-500 dark:text-gray-400 uppercase">
+                      <p className="px-2.5 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
                         Users
                       </p>
                       {searchResults.users.map((u) => (
@@ -134,14 +134,14 @@ export default function Header({ onMenuClick }) {
                           key={u.id}
                           to={`/profile/${u.id}`}
                           onClick={() => setSearchOpen(false)}
-                          className="flex items-center space-x-3 px-2 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-gray-700"
+                          className="flex items-center space-x-3 px-2.5 py-2 rounded-xl hover:bg-white/40 dark:hover:bg-white/10"
                         >
-                          <FiUser className="text-blue-500 flex-shrink-0" size={16} />
+                          <FiUser className="text-sky-500 flex-shrink-0" size={16} />
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                            <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                               {u.displayName}
                             </p>
-                            <p className="text-xs text-slate-500 dark:text-gray-400 truncate">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                               @{u.username}
                             </p>
                           </div>
@@ -151,7 +151,7 @@ export default function Header({ onMenuClick }) {
                   )}
                   {searchResults.streams.length > 0 && (
                     <div className="p-2">
-                      <p className="px-2 py-1 text-xs font-semibold text-slate-500 dark:text-gray-400 uppercase">
+                      <p className="px-2.5 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
                         Streams
                       </p>
                       {searchResults.streams.map((s) => (
@@ -159,14 +159,14 @@ export default function Header({ onMenuClick }) {
                           key={s.id}
                           to={`/streams/${s.streamId || s.id}`}
                           onClick={() => setSearchOpen(false)}
-                          className="flex items-center space-x-3 px-2 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-gray-700"
+                          className="flex items-center space-x-3 px-2.5 py-2 rounded-xl hover:bg-white/40 dark:hover:bg-white/10"
                         >
                           <FiVideo className="text-purple-500 flex-shrink-0" size={16} />
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                            <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                               {s.title}
                             </p>
-                            <p className="text-xs text-slate-500 dark:text-gray-400 capitalize">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
                               {s.category}
                             </p>
                           </div>
@@ -180,28 +180,28 @@ export default function Header({ onMenuClick }) {
           )}
         </div>
 
-        {/* Right Side Actions */}
-        <div className="flex items-center space-x-1.5 sm:space-x-3 ml-auto">
-          {/* Real-time status badge */}
+        {/* Right Side Droplet Controls */}
+        <div className="flex items-center space-x-2 sm:space-x-2.5 ml-auto">
+          {/* Live Status Droplet */}
           <div
-            className="hidden md:flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-gray-700/70 border border-slate-200 dark:border-gray-600 text-xs font-medium"
+            className="hidden md:flex items-center space-x-1.5 px-3 py-1.5 rounded-full glass-pill text-xs font-semibold"
             title={socketOnline ? 'Real-time connection active' : 'Reconnecting...'}
           >
             <span
               className={`w-2 h-2 rounded-full ${
-                socketOnline ? 'bg-green-500 animate-pulse' : 'bg-amber-400'
+                socketOnline ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse' : 'bg-amber-400'
               }`}
             />
-            <span className="text-slate-600 dark:text-gray-300">
+            <span className="text-slate-700 dark:text-slate-200">
               {socketOnline ? 'Live' : 'Syncing'}
             </span>
           </div>
 
-          {/* Theme Toggle */}
+          {/* Glass Theme Toggle Droplet */}
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-xl bg-slate-100 dark:bg-gray-700 text-slate-700 dark:text-amber-300 hover:bg-slate-200 dark:hover:bg-gray-600 border border-slate-200 dark:border-gray-600 transition-all active:scale-95"
+            className="p-2.5 rounded-full glass-pill text-slate-700 dark:text-amber-300 hover:scale-105 active:scale-95 transition-all"
             title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
             aria-label="Toggle theme"
           >
@@ -211,10 +211,10 @@ export default function Header({ onMenuClick }) {
           {/* Notifications */}
           <NotificationDropdown unreadCount={unreadCount} />
 
-          {/* User Avatar */}
+          {/* Glowing Avatar Droplet */}
           <Link
             to="/profile"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold hover:shadow-lg transition-all hover:scale-105 overflow-hidden flex-shrink-0"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-sky-400 via-blue-600 to-purple-600 flex items-center justify-center text-white font-bold ring-2 ring-white/50 hover:scale-105 transition-all shadow-lg overflow-hidden flex-shrink-0"
             title={user?.displayName || 'Profile'}
           >
             {user?.avatarUrl ? (

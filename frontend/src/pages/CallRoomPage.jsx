@@ -16,11 +16,13 @@ import {
   FiPhone,
   FiCheck,
   FiLogOut,
+  FiEdit3,
 } from 'react-icons/fi';
 import callService from '../services/callService';
 import userService from '../services/userService';
 import socketService from '../services/socketService';
 import webrtcService from '../services/webrtcService';
+import WhiteboardCanvas from '../components/WhiteboardCanvas';
 import toast from 'react-hot-toast';
 
 function RemoteVideoTile({ peer }) {
@@ -107,6 +109,7 @@ export default function CallRoomPage() {
   const [videoEnabled, setVideoEnabled] = useState(incomingMediaType !== 'audio');
   const [screenSharing, setScreenSharing] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [showCallBoard, setShowCallBoard] = useState(false);
 
   const localVideoRef = useRef(null);
   const activeCallRef = useRef(activeCall);
@@ -1064,6 +1067,16 @@ export default function CallRoomPage() {
             </button>
 
             <button
+              onClick={() => setShowCallBoard((prev) => !prev)}
+              className={`p-4 rounded-full transition-colors ${
+                showCallBoard ? 'bg-purple-600 text-white' : 'bg-slate-700 text-white hover:bg-slate-600'
+              }`}
+              title="Toggle collaborative teaching board"
+            >
+              <FiEdit3 size={22} />
+            </button>
+
+            <button
               onClick={toggleRecording}
               className={`p-4 rounded-full transition-colors ${
                 isRecording
@@ -1094,6 +1107,16 @@ export default function CallRoomPage() {
               <FiPhoneOff size={22} />
             </button>
           </div>
+
+          {showCallBoard && activeCall?.callId && (
+            <div className="animate-scaleIn">
+              <WhiteboardCanvas
+                roomId={activeCall.callId}
+                initialTitle={activeCall.title ? `${activeCall.title} — Board` : 'Call Teaching Board'}
+                compact
+              />
+            </div>
+          )}
         </div>
       )}
     </div>

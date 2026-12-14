@@ -113,6 +113,14 @@ VideoStream Pro is a comprehensive web-based platform that enables users to make
   - Disaster recovery and backups
   - Scaling strategy and testing
 
+#### 11-INTERACTIVE-WHITEBOARD.md
+- **Purpose**: Real-time collaborative teaching whiteboard
+- **Contents**:
+  - Freehand pen, highlighter, shapes (rectangle, circle, triangle, line, arrow), text, sticky notes, laser pointer, and eraser
+  - Real-time Socket.io synchronization and PostgreSQL persistence
+  - Live sharing during streams and video/group calls
+  - Export to PNG and presenter/collaborative permission modes
+
 ## Quick Reference
 
 ### Key Features

@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FiVideo, FiRadio, FiCopy, FiSquare, FiCircle, FiEye } from 'react-icons/fi';
+import { FiVideo, FiRadio, FiCopy, FiSquare, FiCircle, FiEye, FiEdit3 } from 'react-icons/fi';
 import streamService from '../services/streamService';
 import socketService from '../services/socketService';
+import WhiteboardCanvas from '../components/WhiteboardCanvas';
 import toast from 'react-hot-toast';
 
 export default function StreamStudioPage() {
@@ -23,6 +24,9 @@ export default function StreamStudioPage() {
   const [activeStream, setActiveStream] = useState(null);
   const [viewerCount, setViewerCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [showBoard, setShowBoard] = useState(false);
+  const [boardSharedLive, setBoardSharedLive] = useState(false);
+  const [streamBoardId, setStreamBoardId] = useState(null);
 
   useEffect(() => {
     const onViewers = ({ streamId, viewerCount: count }) => {
@@ -68,10 +72,33 @@ export default function StreamStudioPage() {
     }
   };
 
+  const handleToggleShareBoard = (boardKey = streamBoardId) => {
+    if (!activeStream) return;
+    const nextShared = !boardSharedLive;
+    const targetBoardId = boardKey || activeStream.streamId;
+    setBoardSharedLive(nextShared);
+    socketService.emit('stream:board:share', {
+      streamId: activeStream.streamId,
+      boardId: targetBoardId,
+      active: nextShared,
+    });
+    toast.success(
+      nextShared
+        ? 'Teaching board is now LIVE for all stream viewers!'
+        : 'Stopped sharing teaching board with viewers'
+    );
+  };
+
   const handleEndStream = async () => {
     if (!activeStream) return;
     setLoading(true);
     try {
+      if (boardSharedLive) {
+        socketService.emit('stream:board:share', {
+          streamId: activeStream.streamId,
+          active: false,
+        });
+      }
       await streamService.endStream(activeStream.streamId || activeStream.id);
       socketService.emit('stream:leave', { streamId: activeStream.streamId });
       if (mediaStreamRef.current) {
@@ -92,14 +119,32 @@ export default function StreamStudioPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-white">Creator Stream Studio</h1>
-          <p className="text-gray-400 text-sm">Configure your broadcast and go live</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">Creator Stream Studio</h1>
+          <p className="text-gray-400 text-sm">Broadcast live and share an interactive teaching board</p>
         </div>
         {activeStream && (
-          <div className="flex items-center space-x-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !showBoard;
+                setShowBoard(next);
+                if (next && !boardSharedLive && streamBoardId) {
+                  handleToggleShareBoard(streamBoardId);
+                }
+              }}
+              className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
+                showBoard
+                  ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white glass-droplet-btn'
+                  : 'glass-pill text-slate-800 dark:text-white'
+              }`}
+            >
+              <FiEdit3 size={15} />
+              <span>{showBoard ? 'Hide Teaching Board' : 'Open Teaching Board'}</span>
+            </button>
             <span className="px-3 py-1 rounded-full bg-red-600 text-white text-xs font-bold flex items-center space-x-1.5">
               <FiCircle size={10} className="animate-pulse fill-current" />
               <span>LIVE</span>
@@ -123,7 +168,7 @@ export default function StreamStudioPage() {
               type="text"
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="e.g. Live Coding VideoStream Pro"
+              placeholder="e.g. Live Architecture Session on Desk"
               className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white focus:outline-none focus:border-purple-500"
               required
             />
@@ -208,12 +253,38 @@ export default function StreamStudioPage() {
         </form>
       ) : (
         <div className="space-y-6">
-          <div className="bg-black rounded-2xl overflow-hidden aspect-video border border-slate-700 relative">
-            <video ref={previewRef} autoPlay muted playsInline className="w-full h-full object-cover" />
-            <div className="absolute top-4 left-4 bg-black/70 text-white text-xs px-3 py-1.5 rounded-lg flex items-center space-x-2">
-              <FiVideo size={14} className="text-purple-400" />
-              <span>{activeStream.title}</span>
+          <div className={`grid grid-cols-1 ${showBoard ? 'xl:grid-cols-3' : ''} gap-5`}>
+            <div className={`${showBoard ? 'xl:col-span-1' : ''} video-surface bg-black rounded-3xl overflow-hidden aspect-video border border-slate-700 relative`}>
+              <video ref={previewRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+              <div className="absolute top-4 left-4 bg-black/70 text-white text-xs px-3 py-1.5 rounded-full flex items-center space-x-2">
+                <FiVideo size={14} className="text-purple-400" />
+                <span>{activeStream.title}</span>
+              </div>
             </div>
+
+            {showBoard && (
+              <div className="xl:col-span-2 animate-scaleIn">
+                <WhiteboardCanvas
+                  roomId={activeStream.streamId}
+                  initialTitle={`${activeStream.title} — Teaching Board`}
+                  compact
+                  isSharedLive={boardSharedLive}
+                  onBoardReady={(b) => {
+                    setStreamBoardId(b.boardId);
+                    if (!boardSharedLive) {
+                      setBoardSharedLive(true);
+                      socketService.emit('stream:board:share', {
+                        streamId: activeStream.streamId,
+                        boardId: b.boardId,
+                        active: true,
+                      });
+                      toast.success('Teaching board shared live with all viewers!');
+                    }
+                  }}
+                  onShareToggle={handleToggleShareBoard}
+                />
+              </div>
+            )}
           </div>
 
           <div className="bg-slate-800/70 border border-slate-700 rounded-2xl p-6 space-y-4">

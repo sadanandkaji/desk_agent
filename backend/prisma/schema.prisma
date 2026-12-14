@@ -97,6 +97,7 @@ model User {
   recordings           Recording[]
   receivedNotifications Notification[]
   analyticsEvents      AnalyticsEvent[]
+  whiteboards          Whiteboard[]
   sessions             Session[]
   followers            Follow[]                  @relation("FollowFollowing")
   following            Follow[]                  @relation("FollowFollower")
@@ -581,4 +582,31 @@ model AnalyticsEvent {
   @@index([userId])
   @@index([timestamp])
   @@map("analytics_events")
+}
+
+// ============================================================================
+// INTERACTIVE TEACHING WHITEBOARDS
+// ============================================================================
+
+model Whiteboard {
+  id           String  @id @default(uuid())
+  boardId      String  @unique @map("board_id") @db.VarChar(50)
+  title        String  @default("Untitled Teaching Board") @db.VarChar(200)
+  roomId       String? @unique @map("room_id") @db.VarChar(80)
+
+  ownerId      String  @map("owner_id")
+  owner        User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  elements     Json    @default("[]")
+  background   String  @default("dots") @db.VarChar(20)
+  isPublic     Boolean @default(true) @map("is_public")
+  allowEditing Boolean @default(false) @map("allow_editing")
+
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([ownerId])
+  @@index([roomId])
+  @@index([updatedAt])
+  @@map("whiteboards")
 }

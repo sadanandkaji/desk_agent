@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import toast from 'react-hot-toast';
@@ -7,19 +7,31 @@ import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import { ThemeProvider } from './context/ThemeContext';
 
-// Pages
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import DashboardPage from './pages/DashboardPage';
-import CallsPage from './pages/CallsPage';
-import CallRoomPage from './pages/CallRoomPage';
-import StreamsPage from './pages/StreamsPage';
-import StreamStudioPage from './pages/StreamStudioPage';
-import StreamWatchPage from './pages/StreamWatchPage';
-import MessagesPage from './pages/MessagesPage';
-import ProfilePage from './pages/ProfilePage';
-import SettingsPage from './pages/SettingsPage';
+// Route-level code-split pages (fast initial boot + instant cached navigation)
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const CallsPage = lazy(() => import('./pages/CallsPage'));
+const CallRoomPage = lazy(() => import('./pages/CallRoomPage'));
+const StreamsPage = lazy(() => import('./pages/StreamsPage'));
+const StreamStudioPage = lazy(() => import('./pages/StreamStudioPage'));
+const StreamWatchPage = lazy(() => import('./pages/StreamWatchPage'));
+const MessagesPage = lazy(() => import('./pages/MessagesPage'));
+const WhiteboardPage = lazy(() => import('./pages/WhiteboardPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+
+function PageFallback() {
+  return (
+    <div className="flex items-center justify-center min-h-[50vh]">
+      <div className="glass-pill px-5 py-3 rounded-full flex items-center gap-3 text-sm font-semibold text-slate-600 dark:text-slate-200">
+        <span className="w-4 h-4 rounded-full border-2 border-sky-500 border-t-transparent animate-spin" />
+        <span>Loading...</span>
+      </div>
+    </div>
+  );
+}
 
 // Services & Redux
 import authService from './services/authService';
@@ -123,9 +135,28 @@ function AppContent() {
     };
   }, [isAuthenticated, accessToken, dispatch]);
 
+  // Idle-prefetch primary routes after login so tab switches feel instant
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const prefetch = () => {
+      import('./pages/DashboardPage');
+      import('./pages/CallsPage');
+      import('./pages/StreamsPage');
+      import('./pages/WhiteboardPage');
+      import('./pages/MessagesPage');
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(prefetch, { timeout: 2500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(prefetch, 1200);
+    return () => clearTimeout(timer);
+  }, [isAuthenticated]);
+
   return (
     <Router>
-      <Routes>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
         {/* Public Auth Routes */}
         <Route
           path="/login"
@@ -199,6 +230,22 @@ function AppContent() {
             }
           />
           <Route
+            path="/board"
+            element={
+              <ProtectedRoute>
+                <WhiteboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/board/:boardId"
+            element={
+              <ProtectedRoute>
+                <WhiteboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/profile"
             element={
               <ProtectedRoute>
@@ -228,6 +275,7 @@ function AppContent() {
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
+      </Suspense>
     </Router>
   );
 }

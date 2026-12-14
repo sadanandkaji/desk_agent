@@ -36,6 +36,14 @@ jest.mock('../config/prisma', () => ({
     analyticsEvent: {
       create: jest.fn().mockResolvedValue({}),
     },
+    whiteboard: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue(null),
+      findUnique: jest.fn().mockResolvedValue(null),
+      create: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
     $disconnect: jest.fn(),
   },
   checkDatabaseHealth: jest.fn().mockResolvedValue(true),
@@ -80,6 +88,12 @@ describe('VideoStream Pro Backend API', () => {
 
     it('rejects unauthenticated access to /api/calls/history', async () => {
       const res = await request(app).get('/api/calls/history');
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('rejects unauthenticated access to /api/boards', async () => {
+      const res = await request(app).get('/api/boards');
       expect(res.status).toBe(401);
       expect(res.body.success).toBe(false);
     });

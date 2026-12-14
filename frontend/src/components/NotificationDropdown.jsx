@@ -44,19 +44,19 @@ export default function NotificationDropdown({ unreadCount }) {
     <div className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className="relative p-2 text-gray-400 hover:text-white transition-colors"
+        className="relative p-2.5 rounded-full glass-pill text-slate-700 dark:text-slate-200 hover:scale-105 transition-all"
         aria-label="Notifications"
       >
-        <FiBell size={24} />
+        <FiBell size={18} />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full">
+          <span className="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white bg-gradient-to-r from-rose-500 to-pink-600 rounded-full shadow-md">
             {unreadCount}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="fixed sm:absolute right-3 sm:right-0 top-16 sm:top-auto sm:mt-2 w-[calc(100vw-1.5rem)] sm:w-96 max-w-md bg-white dark:bg-gray-800 border border-slate-200 dark:border-gray-700 rounded-xl shadow-2xl z-50 animate-scaleIn">
+        <div className="fixed sm:absolute right-3 sm:right-0 top-16 sm:top-auto sm:mt-2.5 w-[calc(100vw-1.5rem)] sm:w-96 max-w-md glass-panel rounded-3xl shadow-2xl z-50 overflow-hidden animate-scaleIn">
           <div className="flex items-center justify-between p-4 border-b border-gray-700">
             <h3 className="text-lg font-semibold text-white">Notifications</h3>
             <div className="flex items-center space-x-2">

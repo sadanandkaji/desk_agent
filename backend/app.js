@@ -19,6 +19,7 @@ const callRoutes = require('./routes/call.routes');
 const streamRoutes = require('./routes/stream.routes');
 const messageRoutes = require('./routes/message.routes');
 const notificationRoutes = require('./routes/notification.routes');
+const whiteboardRoutes = require('./routes/whiteboard.routes');
 
 const parseCorsOrigins = () => {
   if (process.env.CORS_ORIGIN) {
@@ -96,6 +97,7 @@ const createApp = () => {
   app.use('/api/streams', streamRoutes);
   app.use('/api/messages', messageRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/boards', whiteboardRoutes);
 
   // 404 Handler
   app.use((req, res) => {
