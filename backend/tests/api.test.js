@@ -24,6 +24,7 @@ jest.mock('../config/prisma', () => ({
       count: jest.fn().mockResolvedValue(0),
     },
     call: {
+      findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
     },
@@ -96,6 +97,51 @@ describe('VideoStream Pro Backend API', () => {
       expect(res.status).toBe(404);
       expect(res.body.success).toBe(false);
       expect(res.body.code).toBe('NOT_FOUND');
+    });
+
+    it('blocks duplicate call when already ringing/active with the same user', async () => {
+      const { prisma } = require('../config/prisma');
+      const token = generateAccessToken({
+        id: 'user-a',
+        email: 'a@example.com',
+        username: 'usera',
+        tier: 'FREE',
+        role: 'USER',
+      });
+
+      prisma.user.findUnique.mockResolvedValueOnce({
+        id: 'user-a',
+        email: 'a@example.com',
+        username: 'usera',
+        displayName: 'User A',
+        tier: 'FREE',
+        role: 'USER',
+        status: 'ACTIVE',
+        isDeleted: false,
+        emailVerified: true,
+      });
+      prisma.user.findFirst.mockResolvedValueOnce({
+        id: 'user-b',
+        username: 'userb',
+        displayName: 'User B',
+        isDeleted: false,
+      });
+      prisma.call.findFirst.mockResolvedValueOnce({
+        id: 'existing-1',
+        callId: 'call_existing',
+        status: 'ACTIVE',
+        initiatorId: 'user-a',
+        recipientId: 'user-b',
+      });
+
+      const res = await request(app)
+        .post('/api/calls/initiate')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ recipientId: 'user-b' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.success).toBe(false);
+      expect(res.body.code).toBe('CALL_011');
     });
   });
 

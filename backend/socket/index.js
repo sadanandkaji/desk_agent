@@ -2,14 +2,18 @@ const { verifyAccessToken } = require('../utils/jwt');
 const logger = require('../utils/logger');
 const streamService = require('../services/stream.service');
 const notificationService = require('../services/notification.service');
+const callService = require('../services/call.service');
 
 // Map<userId, Set<socketId>>
 const onlineUsers = new Map();
+// Map<callId, Map<userId, { userId, username, displayName }>>
+const callRooms = new Map();
 
 const getOnlineUserIds = () => Array.from(onlineUsers.keys());
 
 const initSocket = (io) => {
   notificationService.setSocketIO(io);
+  callService.setSocketIO(io);
 
   // JWT authentication middleware for Socket.io
   io.use((socket, next) => {
@@ -44,6 +48,7 @@ const initSocket = (io) => {
   io.on('connection', (socket) => {
     const userId = socket.user.id;
     const joinedStreams = new Set();
+    const joinedCalls = new Set();
 
     // Join personal room
     socket.join(`user:${userId}`);
@@ -68,19 +73,47 @@ const initSocket = (io) => {
     // CALL & WEBRTC SIGNALING
     // =========================================================================
 
-    socket.on('call:join', ({ callId } = {}) => {
+    socket.on('call:join', ({ callId, displayName } = {}) => {
       if (!callId) return;
       socket.join(`call:${callId}`);
-      socket.to(`call:${callId}`).emit('call:participant-joined', {
-        callId,
+      joinedCalls.add(callId);
+
+      if (!callRooms.has(callId)) {
+        callRooms.set(callId, new Map());
+      }
+      const roomMembers = callRooms.get(callId);
+      const existingPeers = Array.from(roomMembers.values()).filter((m) => m.userId !== userId);
+
+      const selfInfo = {
         userId,
         username: socket.user.username,
+        displayName: displayName || socket.user.username,
+      };
+      roomMembers.set(userId, selfInfo);
+
+      // Tell the joining user who is already in this call room (for WebRTC mesh offers)
+      socket.emit('call:peers', { callId, peers: existingPeers });
+
+      // Tell existing room members that a new participant joined
+      socket.to(`call:${callId}`).emit('call:participant-joined', {
+        callId,
+        ...selfInfo,
       });
     });
 
     socket.on('call:leave', ({ callId } = {}) => {
       if (!callId) return;
       socket.leave(`call:${callId}`);
+      joinedCalls.delete(callId);
+
+      const roomMembers = callRooms.get(callId);
+      if (roomMembers) {
+        roomMembers.delete(userId);
+        if (roomMembers.size === 0) {
+          callRooms.delete(callId);
+        }
+      }
+
       socket.to(`call:${callId}`).emit('call:participant-left', {
         callId,
         userId,
@@ -104,6 +137,15 @@ const initSocket = (io) => {
         callId: data.callId,
         recipientId: userId,
         answer: data.answer || null,
+      });
+    });
+
+    socket.on('call:ready', (data = {}) => {
+      if (!data.peerId) return;
+      io.to(`user:${data.peerId}`).emit('call:ready', {
+        callId: data.callId,
+        peerId: userId,
+        mediaType: data.mediaType || 'video',
       });
     });
 
@@ -142,10 +184,12 @@ const initSocket = (io) => {
       }
     });
 
-    socket.on('webrtc:offer', ({ peerId, callId, offer } = {}) => {
+    socket.on('webrtc:offer', ({ peerId, callId, offer, senderName } = {}) => {
       if (!peerId || !offer) return;
       io.to(`user:${peerId}`).emit('webrtc:offer', {
         fromUserId: userId,
+        fromUsername: socket.user.username,
+        fromDisplayName: senderName || socket.user.username,
         callId,
         offer,
       });
@@ -254,6 +298,16 @@ const initSocket = (io) => {
           socket.broadcast.emit('presence:offline', { userId });
         }
       }
+
+      for (const callId of joinedCalls) {
+        const roomMembers = callRooms.get(callId);
+        if (roomMembers) {
+          roomMembers.delete(userId);
+          if (roomMembers.size === 0) callRooms.delete(callId);
+        }
+        io.to(`call:${callId}`).emit('call:participant-left', { callId, userId });
+      }
+      joinedCalls.clear();
 
       for (const streamId of joinedStreams) {
         const viewerCount = await streamService.removeStreamViewer(streamId, userId);

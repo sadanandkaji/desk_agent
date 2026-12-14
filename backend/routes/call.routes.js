@@ -13,6 +13,7 @@ router.use(verifyToken);
 
 // POST /api/calls/initiate (+ alias POST /api/calls)
 const initiateHandler = asyncHandler(async (req, res) => {
+  const mediaType = req.body.mediaType === 'audio' ? 'audio' : 'video';
   const data = await callService.initiateCall(req.user.id, req.body);
 
   const io = req.app.get('io');
@@ -21,22 +22,42 @@ const initiateHandler = asyncHandler(async (req, res) => {
       callId: data.callId,
       id: data.id,
       callerId: req.user.id,
-      callerName: req.user.displayName,
+      callerName: req.user.displayName || req.user.username,
       callerUsername: req.user.username,
       type: data.type,
+      mediaType,
     });
   }
 
-  return sendSuccess(res, data, 'Call initiated. Waiting for recipient response.', 201);
+  return sendSuccess(res, { ...data, mediaType }, 'Call initiated. Waiting for recipient response.', 201);
 });
 router.post('/initiate', initiateHandler);
 router.post('/', initiateHandler);
+
+// GET /api/calls/incoming
+router.get(
+  '/incoming',
+  asyncHandler(async (req, res) => {
+    const calls = await callService.getIncomingCalls(req.user.id);
+    return sendSuccess(res, calls, 'Incoming calls retrieved');
+  })
+);
+
+// GET /api/calls/active
+router.get(
+  '/active',
+  asyncHandler(async (req, res) => {
+    const calls = await callService.getActiveCalls(req.user.id);
+    return sendSuccess(res, calls, 'Active calls retrieved');
+  })
+);
 
 // POST /api/calls/group/create
 router.post(
   '/group/create',
   asyncHandler(async (req, res) => {
-    const data = await callService.createGroupCall(req.user.id, req.body);
+    const mediaType = req.body.mediaType === 'audio' ? 'audio' : 'video';
+    const data = await callService.createGroupCall(req.user.id, { ...req.body, mediaType });
 
     const io = req.app.get('io');
     if (io && Array.isArray(data.participants)) {
@@ -48,8 +69,11 @@ router.post(
             id: data.id,
             title: data.title,
             callerId: req.user.id,
-            callerName: req.user.displayName,
+            callerName: req.user.displayName || req.user.username,
+            callerUsername: req.user.username,
             type: 'group',
+            mediaType,
+            participantCount: data.participants.length,
           });
         });
     }
@@ -125,19 +149,36 @@ router.post(
     const data = await callService.endCall(req.params.callId, req.user.id, req.body);
     const io = req.app.get('io');
     if (io) {
-      const otherId = data.initiatorId === req.user.id ? data.recipientId : data.initiatorId;
-      if (otherId) {
-        io.to(`user:${otherId}`).emit('call:ended', {
+      if (data.leftOnly) {
+        io.to(`call:${data.callId}`).emit('call:participant-left', {
+          callId: data.callId,
+          userId: req.user.id,
+        });
+      } else {
+        const otherId = data.initiatorId === req.user.id ? data.recipientId : data.initiatorId;
+        if (otherId) {
+          io.to(`user:${otherId}`).emit('call:ended', {
+            callId: data.callId,
+            duration: data.duration,
+          });
+        }
+        if (Array.isArray(data.participants)) {
+          data.participants
+            .filter((p) => p.userId !== req.user.id)
+            .forEach((p) => {
+              io.to(`user:${p.userId}`).emit('call:ended', {
+                callId: data.callId,
+                duration: data.duration,
+              });
+            });
+        }
+        io.to(`call:${data.callId}`).emit('call:ended', {
           callId: data.callId,
           duration: data.duration,
         });
       }
-      io.to(`call:${data.callId}`).emit('call:ended', {
-        callId: data.callId,
-        duration: data.duration,
-      });
     }
-    return sendSuccess(res, data, 'Call ended successfully');
+    return sendSuccess(res, data, data.leftOnly ? 'Left group call' : 'Call ended successfully');
   })
 );
 

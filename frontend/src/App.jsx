@@ -22,6 +22,7 @@ import SettingsPage from './pages/SettingsPage';
 
 // Services & Redux
 import authService from './services/authService';
+import callService from './services/callService';
 import notificationService from './services/notificationService';
 import socketService from './services/socketService';
 import { loginSuccess, logout } from './redux/slices/authSlice';
@@ -73,6 +74,16 @@ function AppContent() {
       })
       .catch(() => {});
 
+    // Check if there is already a ringing incoming call waiting for this user
+    callService
+      .getIncomingCalls()
+      .then((incomingList) => {
+        if (Array.isArray(incomingList) && incomingList.length > 0) {
+          dispatch(setIncomingCall(incomingList[0]));
+        }
+      })
+      .catch(() => {});
+
     const onNotification = (notif) => {
       dispatch(addNotification(notif));
       toast(notif.title ? `${notif.title}: ${notif.message}` : notif.message);
@@ -83,12 +94,31 @@ function AppContent() {
       toast(`Incoming call from ${callData.callerName || 'Someone'}`, { icon: '📞' });
     };
 
+    const onCallEnded = ({ callId }) => {
+      const currentIncoming = store.getState().call.incomingCall;
+      if (currentIncoming && (!callId || currentIncoming.callId === callId)) {
+        dispatch(setIncomingCall(null));
+      }
+    };
+
+    const onCallTimeout = ({ callId }) => {
+      const currentIncoming = store.getState().call.incomingCall;
+      if (currentIncoming && (!callId || currentIncoming.callId === callId)) {
+        dispatch(setIncomingCall(null));
+        toast('Missed call (no answer)');
+      }
+    };
+
     socketService.on('notification:new', onNotification);
     socketService.on('call:incoming', onIncomingCall);
+    socketService.on('call:ended', onCallEnded);
+    socketService.on('call:timeout', onCallTimeout);
 
     return () => {
       socketService.off('notification:new', onNotification);
       socketService.off('call:incoming', onIncomingCall);
+      socketService.off('call:ended', onCallEnded);
+      socketService.off('call:timeout', onCallTimeout);
     };
   }, [isAuthenticated, accessToken, dispatch]);
 

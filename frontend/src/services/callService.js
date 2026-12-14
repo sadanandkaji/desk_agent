@@ -1,8 +1,8 @@
 import api from './api';
 
 const callService = {
-  initiateCall: async (recipientId, callType = 'one-to-one') => {
-    const res = await api.post('/calls/initiate', { recipientId, callType });
+  initiateCall: async (recipientId, callType = 'one-to-one', mediaType = 'video') => {
+    const res = await api.post('/calls/initiate', { recipientId, callType, mediaType });
     return res.data;
   },
 
@@ -25,6 +25,16 @@ const callService = {
     const res = await api.get('/calls/history', {
       params: { page, limit, ...(status && status !== 'all' ? { status } : {}) },
     });
+    return res.data || [];
+  },
+
+  getIncomingCalls: async () => {
+    const res = await api.get('/calls/incoming');
+    return res.data || [];
+  },
+
+  getActiveCalls: async () => {
+    const res = await api.get('/calls/active');
     return res.data || [];
   },
 
@@ -53,8 +63,8 @@ const callService = {
     return res.data;
   },
 
-  createGroupCall: async (participants, title = 'Group Call') => {
-    const res = await api.post('/calls/group/create', { participants, title });
+  createGroupCall: async (participants, title = 'Group Call', mediaType = 'video') => {
+    const res = await api.post('/calls/group/create', { participants, title, mediaType });
     return res.data;
   },
 };

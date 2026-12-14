@@ -8,6 +8,7 @@ const { createApp, parseCorsOrigins } = require('./app');
 const { prisma, checkDatabaseHealth } = require('./config/prisma');
 const { connectRedis, disconnectRedis } = require('./config/redis');
 const { initSocket } = require('./socket');
+const callService = require('./services/call.service');
 const logger = require('./utils/logger');
 
 const app = createApp();
@@ -34,6 +35,7 @@ const start = async () => {
   const dbOk = await checkDatabaseHealth();
   if (dbOk) {
     logger.success('PostgreSQL connected via Prisma');
+    callService.expireStaleRingingCalls().catch(() => {});
   } else {
     logger.warn('PostgreSQL is not reachable yet. Check DATABASE_URL and ensure PostgreSQL is running.');
   }
